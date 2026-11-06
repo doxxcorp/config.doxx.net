@@ -246,10 +246,22 @@ Raw PEM certificate. The certificate includes `SAN: DNS:*.mysite.doxx, DNS:mysit
 
 | Property | Value |
 |----------|-------|
-| Signing CA | doxx.net root CA |
-| Validity | 365 days |
-| SAN | Wildcard + base domain (automatic) |
+| Signing CA | doxx.net root CA 2026 (name constrained to the doxx.net TLDs) |
+| Validity | 825 days (the longest Apple platforms accept) |
+| SAN | Wildcard + base domain (automatic); DNS names only |
 | Key Types | RSA, ECDSA (prime256v1 recommended) |
+
+### No IP addresses
+
+The doxx.net root CA is name constrained: it may certify names under the
+doxx.net TLDs and **excludes every IPv4 and IPv6 address** on purpose, so a
+compromised CA key could never vouch for an address. A CSR that carries an
+IP SAN is refused with 400 rather than signed without it, because a
+certificate with an IP SAN under this root would be rejected whole by every
+validator. Use the name under your doxx.net domain, which resolves on every
+device connected to doxx.net. For `https://<ip>` from outside the mesh
+(where the doxx root is not installed anyway) use a public CA: Let's
+Encrypt issues IPv4 and IPv6 certificates.
 
 ### Errors
 
@@ -257,6 +269,7 @@ Raw PEM certificate. The certificate includes `SAN: DNS:*.mysite.doxx, DNS:mysit
 |------|---------|-------|
 | 400 | `domain and csr required` | Missing parameters |
 | 400 | `Invalid CSR` | CSR could not be parsed |
+| 400 | `The doxx.net CA cannot certify IP addresses (...)` | CSR carries an IP SAN (see above) |
 | 403 | `Domain not found or access denied` | Domain does not belong to this account |
 
 ### Verifying the Certificate
