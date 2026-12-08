@@ -103,7 +103,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 | `assigned_ip` | string | Private IPv4 address with CIDR mask |
 | `assigned_v6` | string | IPv6 address with prefix length |
 | `public_key` | string | WireGuard public key |
-| `private_key` | string | WireGuard private key |
+| `private_key` | string | WireGuard private key. Filled for `net-admin` and `admin` tokens only; a `read-only` token receives it empty (the key is a credential, see [`wireguard`](#wireguard)) |
 | `type` | string | Tunnel type (`wireguard`) |
 | `device_hash` | string | Device identifier (mobile clients) |
 | `device_type` | string | `mobile`, `desktop`, `server`, or `web` |
@@ -195,7 +195,7 @@ Returns the full WireGuard configuration for a tunnel, including private key, ad
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `token` | Yes | Auth token |
+| `token` | Yes | Auth token with the `net-admin` or `admin` role. The config is the tunnel's credential: a `read-only` or `mail-manager` token answers HTTP 403 `insufficient_role`. A `device` credential reads the one tunnel it was minted for |
 | `tunnel_token` | Yes | Tunnel token |
 
 ### Example

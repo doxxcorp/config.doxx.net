@@ -4,7 +4,7 @@
 
 doxx.net supports multiple auth tokens per account. Each token has a role, optional expiration, and can be restricted by IP address, country, or specific tunnels. Tokens are managed through the Config API using the endpoints below.
 
-All token management endpoints require authentication with an existing token. The `user_list_tokens` endpoint is available to any token role. All other management endpoints require `admin` role.
+All token management endpoints require authentication with an existing token. The `user_list_tokens` endpoint is available to any token role: an `admin` token sees every token of the account, any other role sees only its own row (which is how a client learns the role of the token it holds). All other management endpoints require `admin` role.
 
 ## Roles
 
@@ -12,8 +12,8 @@ All token management endpoints require authentication with an existing token. Th
 |------|------------|
 | **admin** | Full access: everything net-admin and mail-manager can do, plus account management (update_profile, delete_account, create_account_recovery), token CRUD (create_token, revoke_token, unrevoke_token, delete_token, update_token), geo/IP fencing, tunnel scoping, device deletion, and Apple/billing operations |
 | **net-admin** | Network configuration: everything read-only can do, plus create/update/delete tunnels, manage DNS records and domains, firewall rules, proxy settings, saved profiles, IP address assignment, device rename/offline, and subscription device management |
-| **mail-manager** | Mail: everything read-only can do, plus set up and manage dxmail forwarding, destinations, own domains and reply settings (every [`mail_*` verb](mail.md)). Nothing else: no tunnels, DNS, tokens or billing. Ideal for an agent that only handles your email |
-| **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses, blocklist stats, proxy config. No modifications. |
+| **mail-manager** | Mail only: set up and manage dxmail forwarding, destinations, own domains and reply settings (every [`mail_*` verb](mail.md)), plus `auth`, `version_check`, `user_list_tokens` (its own row), `get_profile` and `tos_status`. Nothing else: no tunnel, DNS, firewall, device, server, token or billing calls, not even their list verbs (HTTP 403 `insufficient_role`, `error_code` `mail_manager_restricted`). Ideal for an agent that only handles your email |
+| **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses, blocklist stats, proxy config. No modifications, and no credentials: `wireguard` answers 403 and `list_tunnels` returns `private_key` empty |
 
 Roles are hierarchical: `admin` includes all `net-admin` and all `mail-manager` permissions, and each of those includes all `read-only` permissions. `net-admin` and `mail-manager` stand side by side, neither includes the other: a `net-admin` token cannot set up mail, and a `mail-manager` token cannot change the network. The primary token created at account signup is always `admin`. New tokens created via `create_token` default to `read-only` if no role is specified.
 

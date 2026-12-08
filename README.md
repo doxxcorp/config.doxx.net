@@ -106,10 +106,10 @@ Each auth token has a role that controls which endpoints it can access:
 |------|-------------|
 | **admin** | Full access: account management, token CRUD, geo/IP fencing, plus all net-admin, mail-manager and read-only permissions |
 | **net-admin** | Network changes: tunnels, DNS, domains, firewall, proxy, profiles, IP addresses, plus all read-only permissions |
-| **mail-manager** | Mail only: set up and manage dxmail forwarding, destinations, own domains and reply settings, plus all read-only permissions |
-| **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses |
+| **mail-manager** | Mail only: set up and manage dxmail forwarding, destinations, own domains and reply settings (every `mail_*` verb), plus `auth`, `version_check`, `user_list_tokens`, `get_profile` and `tos_status`. Nothing else, not even the list verbs |
+| **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses. No credentials: `wireguard` is refused and `list_tunnels` leaves `private_key` empty |
 
-Roles are hierarchical: `admin` > `net-admin` > `read-only`, and `admin` > `mail-manager` > `read-only`. `net-admin` and `mail-manager` stand side by side: neither includes the other. The primary token from account creation is always `admin`. Additional tokens created via `create_token` default to `read-only`.
+Roles are hierarchical: `admin` > `net-admin` > `read-only`, and `admin` > `mail-manager` > `read-only`. `net-admin` and `mail-manager` stand side by side: neither includes the other. `mail-manager` is additionally capability-walled: outside the mail verbs and the five session calls above, every request answers HTTP 403 `insufficient_role` (`error_code` `mail_manager_restricted`, with the allowed list in the reply). The primary token from account creation is always `admin`. Additional tokens created via `create_token` default to `read-only`.
 
 Endpoints that require a specific role return HTTP 403 with `{"status":"error","message":"insufficient_role"}` when the token's role is insufficient.
 
