@@ -4,6 +4,16 @@ Mail endpoints manage dxmail, the doxx.net email forwarding service. dxmail is f
 
 There is nothing to read on doxx.net: no inbox, no folders, no held mail. The API holds your name, your inboxes and a few switches.
 
+**Words.** The API and this page use more than one word for the same thing. What each means:
+
+| You will see | It is |
+|--------------|-------|
+| name, alias, the `local` parameter and field, `alias_id` | The part before the `@` of an address you receive mail at (`yourname` in `yourname@dxmail.ai`). `alias_id` is the `id` of an alias object |
+| inbox, destination, `dest_id` | The real mailbox your mail is forwarded to (`you@gmail.com`). `dest_id` is the `id` of a destination |
+| verified | Proven with a code (an inbox) or a TXT record (a domain). An inbox can be verified and still not in use: `live` says whether mail goes there now |
+| unwanted | Judged spam, scam, phishing, a malware lure or a flood. Still forwarded, marked so a filter can file it |
+| forward, relay | The two ways mail of your own domain is delivered: to the account's inboxes, or to the domain's own mail host for the same address |
+
 ## Plans, Roles and Limits
 
 **Plan.** Email forwarding needs an active paid plan. The verbs that start or extend forwarding answer HTTP 403 with `error_code` `plan_required` without it: `mail_setup`, `mail_destination_add`, `mail_destination_verify`, `mail_destination_change`, `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_alias_add`. Everything a lapsed account needs to look at or wind down its forwarding stays open: the read verbs, pause, tag deny, subject tags, the delete verbs and cancelling a change. `mail_status` reports `entitled`; `mail_egress_status` reports `enabled` for sending.
@@ -24,9 +34,9 @@ Bot tokens and device tokens cannot call mail verbs.
 | Limit | Value |
 |-------|-------|
 | Names on the service domains | 1 per account, issued on `dxmail.ai` and `dxmail.si` together |
-| Inboxes (destinations) | 2 confirmed per account |
+| Inboxes (destinations) | 2 verified per account |
 | Verification code | 6 digits, good for 15 minutes, 3 tries |
-| Verification mails | 1 per minute and 5 per day per account, 3 per day per inbox, 10 unconfirmed inboxes per 30 days |
+| Verification mails | 1 per minute and 5 per day per account, 3 per day per inbox, 10 unverified inboxes per 30 days |
 | Destination change | takes effect after 72 hours |
 | Blocked plus-tags | 200 per name |
 | Your own domains | 5 per account, 50 names per domain |
@@ -38,6 +48,12 @@ Bot tokens and device tokens cannot call mail verbs.
 ## Quickstart
 
 Six calls take an account from nothing to mail arriving in your inbox. You need an `admin` token on a paid plan, `curl` and `jq`.
+
+**If you are an agent doing this for someone**, three things are theirs, not yours:
+
+- **The token.** Ask for one with the `admin` role. A `net-admin` token, the role the API manifest suggests for network work, can only pause a name and block plus-tags; `mail_setup` answers HTTP 403 `insufficient_role` with it.
+- **The name** (step 2). It is chosen once and cannot be changed, so ask which name they want before you call `mail_setup`.
+- **The code and the filter** (steps 4 and 5). The 6-digit code is mailed to their inbox, not returned to you: ask them to read it to you within 15 minutes (3 tries). The filter is made by them in their own mailbox settings; no call can make it. Give them `recipe.filter` and `recipe.steps` exactly as returned.
 
 ```bash
 TOKEN="your_auth_token"
@@ -134,7 +150,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 The code arrives by mail in that inbox, usually within a few seconds. Note `destination.id`: it is the `dest_id` of the next call. No code after a minute? Call `mail_destination_add` again with the same address for a new one (one code a minute).
 
-### Step 4: Confirm the inbox (`mail_destination_verify`)
+### Step 4: Verify the inbox (`mail_destination_verify`)
 
 ```bash
 curl -s -X POST https://config.doxx.net/v1/ \
@@ -249,7 +265,7 @@ Send a message to `yourname@dxmail.ai` from another account. It arrives in your 
 
 ### Optional: block a plus-tag (`mail_tag_deny`)
 
-A tag you gave to a shop that now sends junk can be killed. Mail to `yourname+shop@` is then refused.
+A tag you gave to a shop that now sends junk can be blocked. Mail to `yourname+shop@` is then refused.
 
 ```bash
 curl -s -X POST https://config.doxx.net/v1/ \
@@ -317,10 +333,10 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ### Optional: change or add an inbox (`mail_destination_change`)
 
-The first inbox goes live the moment it is confirmed. After that, pointing your mail somewhere else is a deliberate, slow operation, because whoever can do it receives every password reset sent to your address: the new inbox is confirmed with its own code, then the change waits 72 hours, and the inbox that receives your mail today is told at once with a link that cancels the change and a link that approves it right away.
+The first inbox goes live the moment it is verified. After that, pointing your mail somewhere else is a deliberate, slow operation, because whoever can do it receives every password reset sent to your address: the new inbox is verified with its own code, then the change waits 72 hours, and the inbox that receives your mail today is told at once with a link that cancels the change and a link that approves it right away.
 
 ```bash
-# 1. add and confirm the new inbox (steps 3 and 4); its verify reply says "next": "mail_destination_change"
+# 1. add and verify the new inbox (steps 3 and 4); its verify reply says "next": "mail_destination_change"
 # 2. ask for the change: replace the current inbox ...
 curl -s -X POST https://config.doxx.net/v1/ \
   -d "mail_destination_change=1&token=$TOKEN&new_dest_id=8" \
@@ -368,6 +384,17 @@ curl -s -X POST https://config.doxx.net/v1/ \
 ## Bring Your Own Domain
 
 Names on a domain you own work like your dxmail name: `hello@example.com` and `hello+anything@example.com` forward to the account's inboxes. Only the names you add receive mail. Every other address on the domain is refused; this is not a catch-all. Up to 5 domains per account and 50 names per domain.
+
+**Forward or relay: decide first.** It changes what you do before the MX record moves.
+
+| | Forward (the default) | Relay |
+|---|---|---|
+| Use it when | The addresses on the domain are not mailboxes of their own: mail for `hello@example.com` should land in the inbox you verified (`you@gmail.com`) | The addresses are real mailboxes at a mail host (Google Workspace, Microsoft 365, Fastmail, your own server) and should stay there |
+| Mail goes to | The account's inboxes (`destinations` in `mail_status`) | The domain's own mail host, for the same address. The account's inboxes are not used |
+| Steps | 1, 2, 3, 4 | 1, 2, 3, then 5, and the MX record (step 4) last |
+| Names to add | Every address that should receive mail | The same: every mailbox at the host that should keep receiving mail. A mailbox you did not add is refused once the MX points at dxmail |
+| Answering | Through a reply address (see [Replying and Sending](#replying-and-sending-through-your-address)) | From the mailbox itself, as before |
+| Subject tags | Off unless turned on | On unless turned off |
 
 ### Step 1: Add the domain (`mail_domain_add`)
 
@@ -473,7 +500,9 @@ Repeat for each name. On your own domain any name that fits the naming rule may 
 
 If the domain will use relay delivery (step 5), do step 5 first and change the MX last.
 
-Replace the domain's MX records with one record:
+From the moment the MX record changes, mail to an address that is not a name is refused, so add every name first (step 3).
+
+Replace the domain's MX records with one record (the value is `setup.mx` of the domain object):
 
 ```
 example.com.   MX   5 mail.dxmail.ai.
@@ -567,7 +596,7 @@ Notes on relay:
 
 ## Replying and Sending Through Your Address
 
-You can write to anyone as your dxmail address without giving out the inbox behind it. There is no password, no SMTP server to configure and nothing to switch on: you send from the inbox you verified, to a **reply address** on your own name, and dxmail sends the message on.
+You can write to anyone as your dxmail address without giving out the inbox behind it. There is no password, no SMTP server to configure, nothing to switch on and no API call that sends mail: the person writes an ordinary message in the inbox their mail is forwarded to (a destination with `live: true`), addressed to a **reply address** on their own name, and dxmail sends the message on.
 
 ```
 <alias>+<local>=<domain>@<alias-domain>
@@ -582,6 +611,19 @@ Worked example. Your name is `yourname`, your verified inbox is `you@gmail.com`,
 | Sam replies to | `yourname@dxmail.ai`, which is forwarded to `you@gmail.com` like any mail |
 
 The correspondent's address goes between the `+` and the `@`, with its own `@` written as `=`. The part before the `@` may be 64 characters at most, and the correspondent's local part cannot contain a `+`.
+
+Reading the form: `<alias>` is your name (the `local` field of your alias object) and `<alias-domain>` its domain. `<local>` and `<domain>` are the two halves of the **other person's** address, not yours.
+
+What goes wrong, and what happens then:
+
+| Mistake | Result |
+|---------|--------|
+| Writing to `sam@example.org` directly | An ordinary message from `you@gmail.com`. dxmail never sees it, and Sam sees your inbox address |
+| Sending from an address that is not exactly a `live` destination of the account: another mailbox, a verified inbox that is not in use yet, or a different spelling of the same mailbox (a second address of the account, a plus-tag, dots added or left out). Only letter case is ignored | Not outbound. It is treated as mail to `yourname+sam=example.org@` and forwarded to your inbox |
+| Swapping the halves, so that your own name or a dxmail domain sits where the correspondent goes (`yourname+yourname=dxmail.ai@...`) | Refused: the part after the `=` must be the other person's mail domain |
+| A second reply address in the same message | Refused (`452`): one correspondent per message, send the others separately |
+| A plain address in `To` or `Cc` beside the reply address | Your own mail host delivers to that address directly, showing your inbox address. dxmail sends only to the correspondent in the reply address and drops `Cc` from that copy |
+| Using a name on a relay domain | Relay names do not send this way. Answer from the mailbox at the mail host |
 
 **Reply just works.** Every message dxmail forwards to you carries `Reply-To: <alias>+<sender-local>=<sender-domain>@<alias-domain>` (unless the original had a Reply-To of its own, or its signature forbids adding one), so pressing Reply in your inbox already writes to the right reply address.
 
@@ -657,7 +699,7 @@ A forwarded message is the original message. The sender, the recipients, the dat
 
 A header is never added when that would break a passing signature of the original message.
 
-**The `+dxspam` address.** Mail judged unwanted (`spam`, `scam`, `phishing`, `malware`) is delivered to `you+dxspam@your-provider` instead of `you@your-provider` when the inbox accepts plus addresses (`plus_address` and `spam_subaddr` of the destination in `mail_status`; on by default for Gmail, iCloud, Outlook and Fastmail). It also leaves from a separate sending pool, so its reputation never touches the pool that carries your wanted mail. An inbox that does not take plus addresses gets it at the plain address, with the `List-Id` only.
+**The `+dxspam` address.** Mail judged unwanted (`spam`, `scam`, `phishing`, `flood`; `malware` when the message is a lure and not the payload itself; `unscannable` unless the sender is authenticated and known) is delivered to `you+dxspam@your-provider` instead of `you@your-provider` when the inbox accepts plus addresses (`plus_address` and `spam_subaddr` of the destination in `mail_status`; on by default for Gmail, iCloud, Outlook and Fastmail). It also leaves from a separate sending pool, so its reputation never touches the pool that carries your wanted mail. An inbox that does not take plus addresses gets it at the plain address, with the `List-Id` only.
 
 **Subject tags.** Off by default for a name whose mail is forwarded, on by default for a name on a relay domain; one switch per name (`mail_alias_subject_tags`). When on, the subject of mail judged unwanted is prefixed:
 
@@ -839,7 +881,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 | `limits` | object | The numbers under [Plans, Roles and Limits](#plans-roles-and-limits) |
 | `list_id` | string | The `List-Id` of unwanted mail |
 | `spam_subaddr` | string | The plus-tag unwanted mail is addressed to |
-| `plus_hint` | string | A line for the screen |
+| `plus_hint` | string | One sentence to show the person |
 
 ---
 
@@ -854,7 +896,7 @@ Role: `admin`. Plan: required.
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
-| `local` | Yes | The name: 3 to 40 characters `a-z 0-9 . _ -`, starting and ending with a letter or digit, no two separators in a row. Upper case is lowered |
+| `local` | Yes | The name, the part before the `@`: 3 to 40 characters `a-z 0-9 . _ -`, starting and ending with a letter or digit, no two separators in a row. Upper case is lowered |
 
 ### Example
 
@@ -882,7 +924,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 }
 ```
 
-`live_destinations` is the number of inboxes the name forwards to already: 0 for a new account, 1 or 2 when inboxes were confirmed before the name was picked.
+`live_destinations` is the number of inboxes the name forwards to already: 0 for a new account, 1 or 2 when inboxes were verified before the name was picked.
 
 ### Errors
 
@@ -898,7 +940,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_status`
 
-Everything the forwarding screen shows: the name and its addresses, each destination inbox with whether it is confirmed and whether mail goes there now, destination changes that are waiting out their 72 hours, and today's counts.
+The whole state of the account's mail in one answer: the name and its addresses, each destination inbox with whether it is verified and whether mail goes there now, destination changes that are waiting out their 72 hours, and today's counts. Call it before and after every change.
 
 Role: any. Plan: not required.
 
@@ -1109,12 +1151,12 @@ Each entry of `destinations`:
 | `id` | int | The `dest_id` |
 | `address` | string | The inbox |
 | `provider` | string | `gmail`, `icloud`, `outlook`, `yahoo`, `fastmail`, `other`. A custom domain hosted at one of them is recognised at the first delivery |
-| `verified` | bool | Confirmed with its code |
+| `verified` | bool | The code that was mailed to it was entered |
 | `live` | bool | Mail is forwarded here now |
-| `plus_address` | bool | Unwanted mail is addressed to `local+<spam_subaddr>@` |
+| `plus_address` | bool | The inbox accepts `you+tag@` addresses, so unwanted mail is addressed to `you+<spam_subaddr>@` there. Not the `plus_address` parameter of `mail_domain_delivery`, which is about a relay host |
 | `spam_subaddr` | string | The plus-tag used for that: `dxspam` |
 | `created_at` | string | RFC 3339 |
-| `verified_at` | string | When it was confirmed. Present once verified |
+| `verified_at` | string | When it was verified. Present once verified |
 | `code_expires_at` | string | When the code that was mailed runs out. Present while unverified |
 
 ---
@@ -1226,7 +1268,7 @@ The mail servers pick the change up within a few seconds.
 
 ## `mail_tag_deny`
 
-The list of plus-tags the account has killed. Mail to `name+tag@` for a tag on the list is refused.
+The plus-tags the account has blocked on a name. `name+anything@` works without setup; once a tag is on this list, mail to `name+tag@` is refused, which is how an address that was given to one sender is shut off.
 
 Role: `net-admin` for `add` and `remove`; any for `list`. Plan: not required.
 
@@ -1342,7 +1384,7 @@ The mail servers pick the change up within a few seconds.
 
 ## `mail_destination_add`
 
-Adds a real inbox to forward to and sends it a 6-digit code (good for 15 minutes, 3 tries). Calling it again with the same address sends a new code. Limits: one code a minute and 5 a day per account, 3 a day per inbox, 10 unconfirmed inboxes per 30 days, 2 confirmed inboxes per account.
+Adds a real inbox to forward to and sends it a 6-digit code (good for 15 minutes, 3 tries). Calling it again with the same address sends a new code. Limits: one code a minute and 5 a day per account, 3 a day per inbox, 10 unverified inboxes per 30 days, 2 verified inboxes per account.
 
 Role: `admin`. Plan: required.
 
@@ -1394,18 +1436,18 @@ The send limits answer HTTP 429 with `retry_after` (seconds) in the body and the
 | 403 | `destination_adds_locked` | `Adding inboxes is locked on this account. Write to support@doxx.net.` | Two "Not me" reports against the account |
 | 403 | `address_suppressed` | `That inbox cannot be used as a destination.` | The owner of the address asked never to be mailed |
 | 409 | `already_verified` | `That inbox is already verified on this account.` | `details.dest_id` carries its id |
-| 409 | `destination_limit` | `An account has at most 2 inboxes. Remove one first.` | Two confirmed inboxes already |
+| 409 | `destination_limit` | `An account has at most 2 inboxes. Remove one first.` | Two verified inboxes already |
 | 409 | `already_added` | `That inbox was just added. Check it for the code.` | Two requests for the same address at the same moment |
 | 429 | `rate_minute` | `A code was just sent. Wait a minute before asking for another.` | One code a minute per account |
 | 429 | `rate_day` | `You have asked for 5 codes today. Try again tomorrow.` | 5 codes per 24 hours per account |
 | 429 | `rate_address` | `That inbox has been sent 3 codes today. Try again tomorrow.` | 3 codes per 24 hours per inbox, across all accounts |
-| 429 | `rate_unverified` | `Too many inboxes were added without being verified. Verify one, or try again later.` | 10 unconfirmed inboxes in 30 days |
+| 429 | `rate_unverified` | `Too many inboxes were added without being verified. Verify one, or try again later.` | 10 unverified inboxes in 30 days |
 
 ---
 
 ## `mail_destination_verify`
 
-Confirms an inbox with the code that was mailed to it. The first confirmed inbox starts receiving the account's mail at once (`live: true`). Once mail is being forwarded somewhere, a further inbox is confirmed here and then put in use with `mail_destination_change` (`next` says so).
+Verifies an inbox with the code that was mailed to it. The first verified inbox starts receiving the account's mail at once (`live: true`). Once mail is being forwarded somewhere, a further inbox is verified here and then put in use with `mail_destination_change` (`next` says so).
 
 Role: `admin`. Plan: required.
 
@@ -1460,11 +1502,11 @@ curl -s -X POST https://config.doxx.net/v1/ \
 | Field | Type | Description |
 |-------|------|-------------|
 | `destination` | object | `id`, `address`, `provider`, `verified`, `live` |
-| `live` | bool | Mail is forwarded to this inbox now. `false` for an inbox confirmed while the account already forwards somewhere |
-| `next` | string | `mail_destination_change` when the inbox is confirmed but not in use, otherwise empty |
+| `live` | bool | Mail is forwarded to this inbox now. `false` for an inbox verified while the account already forwards somewhere |
+| `next` | string | `mail_destination_change` when the inbox is verified but not in use, otherwise empty |
 | `recipe` | object | The recipe object for this inbox |
 
-Calling it again for an inbox that is already confirmed answers the same way.
+Calling it again for an inbox that is already verified answers the same way.
 
 ### Side Effects
 
@@ -1480,7 +1522,7 @@ Queues a confirmation mail to the inbox, carrying the account's addresses and th
 | 400 | `code_expired` | `That code has expired. Ask for a new one.` | Older than 15 minutes |
 | 400 | `code_wrong` | `That code is not right.` | `details.attempts_left` says how many tries remain |
 | 400 | `code_spent` | `That code is used up. Ask for a new one.` | The third wrong guess, and every guess after it. `details.attempts_left` is 0 |
-| 409 | `destination_limit` | `An account has at most 2 inboxes. Remove one first.` | Two confirmed inboxes already |
+| 409 | `destination_limit` | `An account has at most 2 inboxes. Remove one first.` | Two verified inboxes already |
 
 For `no_code`, `code_expired` and `code_spent`, `mail_destination_add` with the same address sends a new code.
 
@@ -1498,7 +1540,7 @@ Role: `admin`. Plan: not required.
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
 | `dest_id` | Yes | The destination to remove |
-| `confirm` | Yes | The inbox address, typed |
+| `confirm` | Yes | The address of that inbox again, as `mail_status` shows it. The safeguard against removing the wrong one |
 
 ### Example
 
@@ -1530,7 +1572,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_destination_change`
 
-Points the account's mail at a different confirmed inbox (`mode=replace`, the default) or adds a second one beside the first (`mode=add`). The change takes effect after 72 hours. Every inbox that receives the mail today is told at once, with a link that cancels the change and a link that approves it right away. A change whose notice could not be delivered is dropped, unless the old inbox no longer exists. One change at a time. The change applies to every name of the account.
+Points the account's mail at a different verified inbox (`mode=replace`, the default) or adds a second one beside the first (`mode=add`). The change takes effect after 72 hours. Every inbox that receives the mail today is told at once, with a link that cancels the change and a link that approves it right away. A change whose notice could not be delivered is dropped, unless the old inbox no longer exists. One change at a time. The change applies to every name of the account.
 
 Role: `admin`. Plan: required.
 
@@ -1539,8 +1581,8 @@ Role: `admin`. Plan: required.
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
-| `new_dest_id` | Yes | A confirmed destination |
-| `confirm` | Yes | Its address, typed |
+| `new_dest_id` | Yes | A verified destination |
+| `confirm` | Yes | The address of the new inbox again, as `mail_status` shows it |
 | `mode` | No | `replace` (default) or `add` |
 | `old_dest_id` | No | The inbox being replaced. Required for `replace` when the mail goes to two inboxes |
 
@@ -1742,7 +1784,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_filter_recipe`
 
-The one filter to make in the destination mailbox so unwanted mail is sorted there: the text to paste and the steps, for the inbox's provider (Gmail, iCloud Mail and Apple Mail, Fastmail, Outlook, or a general recipe).
+The one filter to make in the destination mailbox so unwanted mail is sorted there: the text to paste and the steps, for the inbox's provider (Gmail, iCloud Mail and Apple Mail, Fastmail, Outlook, Yahoo Mail, or a general recipe). The steps are done by the person in their own mailbox settings: nothing in this API changes the mailbox.
 
 Role: any. Plan: not required.
 
@@ -1874,7 +1916,8 @@ An inbox that does not take plus addresses gets a recipe on the `List-Id` alone,
 
 | HTTP | `error_code` | Message | Cause |
 |------|--------------|---------|-------|
-| 400 | `invalid_provider` | `dest_id or provider is required` | Neither given, or `provider` is not one of the six |
+| 400 | `invalid_provider` | `dest_id or provider is required` | Neither given |
+| 400 | `invalid_provider` | `That provider is not one dxmail has a recipe for.` | `provider` is not one of the six |
 | 404 | `not_found` | `That inbox is not on this account.` | `dest_id` is not one of the account's destinations |
 
 ---
@@ -2000,7 +2043,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_domain_add`
 
-Adds a domain the account owns, so chosen names on it can forward mail (`name@yourdomain`, and `name+anything@yourdomain`). Only the names you add receive mail; every other address on the domain is refused. If the domain is already a DNS zone on the same account it is verified at once. Otherwise the reply carries the TXT record to publish; calling again returns the same record. Up to 5 domains per account.
+Adds a domain the account owns, so chosen names on it can receive mail (`name@yourdomain`, and `name+anything@yourdomain`). Only the names you add receive mail; every other address on the domain is refused. If the domain is already a DNS zone on the same account it is verified at once. Otherwise the reply carries the TXT record to publish; calling again returns the same record. Up to 5 domains per account.
 
 Role: `admin`. Plan: required.
 
@@ -2222,7 +2265,7 @@ Role: `admin`. Plan: required.
 | `domain_id` | Yes | The domain's `id` |
 | `delivery` | Yes | `forward` or `relay` |
 | `relay_mx` | With `relay`, see above | A host name like `aspmx.l.google.com` |
-| `plus_address` | No | With `relay`: `1` when the host accepts `name+tag@` addresses (the default), `0` when it does not |
+| `plus_address` | No | With `relay`: `1` when the host accepts `name+tag@` addresses (the default), `0` when it does not. Answers show it as `relay_plus_address`. Not the `plus_address` of a destination |
 
 ### Example
 
@@ -2288,7 +2331,7 @@ Role: `admin`. Plan: not required.
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
 | `domain_id` | Yes | The domain's `id` |
-| `confirm` | Yes | The domain, typed |
+| `confirm` | Yes | The domain name again, like `example.com`. The safeguard against removing the wrong one |
 
 ### Example
 
@@ -2324,7 +2367,7 @@ The mail servers stop accepting the domain within a few seconds. Point the domai
 
 ## `mail_alias_add`
 
-Adds a name on one of the account's verified domains: `name@yourdomain` and `name+anything@yourdomain` then forward to the account's inboxes. Any name that fits the naming rule may be used on your own domain. A name that reads the same as one already on the domain is refused. Up to 50 names per domain.
+Adds a name on one of the account's verified domains: `name@yourdomain` and `name+anything@yourdomain` then receive mail, forwarded to the account's inboxes, or on a domain with relay delivery passed to the domain's mail host for the same address. Any name that fits the naming rule may be used on your own domain, reserved words included. A name that reads the same as one already on the domain is refused. Up to 50 names per domain.
 
 Role: `admin`. Plan: required.
 
@@ -2334,7 +2377,7 @@ Role: `admin`. Plan: required.
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
 | `domain_id` | Yes | A verified domain of the account |
-| `local` | Yes | The name: 3 to 40 characters `a-z 0-9 . _ -`, starting and ending with a letter or digit, no two separators in a row |
+| `local` | Yes | The name, the part before the `@`: 3 to 40 characters `a-z 0-9 . _ -`, starting and ending with a letter or digit, no two separators in a row |
 
 ### Example
 
@@ -2399,7 +2442,7 @@ Role: `admin`. Plan: not required.
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
 | `alias_id` | Yes | The name's `id` |
-| `confirm` | Yes | The address, typed, like `hello@example.com` |
+| `confirm` | Yes | The address again, like `hello@example.com`. The safeguard against removing the wrong one |
 
 ### Example
 
@@ -2436,7 +2479,7 @@ The mail servers stop accepting the name within a few seconds.
 
 ## `mail_egress_status`
 
-Sending from the dxmail address. To write to someone as your dxmail address, send from an inbox you verified to `<alias>+<local>=<domain>@<alias-domain>`; Reply on a forwarded message already goes there. Tells whether the plan includes it (`enabled`), whether sending is locked and why, the strikes of the last 30 days, the limits, and today's counts. Every outgoing message is scanned; three refused messages in 30 days, or one carrying malware, lock sending until support reviews it. Receiving is never affected. There is nothing to switch on: sending follows the plan.
+Sending as one of the account's addresses. There is nothing to call: the person writes from the inbox their mail is forwarded to (a destination with `live: true`) to `<alias>+<local>=<domain>@<alias-domain>`, where `<alias>` is the account's name and `<local>` and `<domain>` are the two halves of the other person's address; Reply on a forwarded message already goes there. See [Replying and Sending](#replying-and-sending-through-your-address). Tells whether the plan includes it (`enabled`), whether sending is locked and why, the strikes of the last 30 days, the limits, and today's counts. Every outgoing message is scanned; three refused messages in 30 days, or one carrying malware, lock sending until support reviews it. Receiving is never affected. There is nothing to switch on: sending follows the plan.
 
 Role: any. Plan: not required (a lapsed or locked account can still see why).
 
@@ -2490,7 +2533,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 | `limits` | object | The limits in effect: `first_contact_per_day`, `first_contact_per_hour`, `replies_per_day`, `per_correspondent_per_day` |
 | `today` | object | `egress` (sent) and `egress_refused` (refused), this UTC day |
 | `reply_address_format` | string | The form of a reply address |
-| `how_it_works` | string | One sentence for the screen |
+| `how_it_works` | string | One sentence to show the person |
 
 The same object is `egress` in `mail_status`.
 
@@ -2543,7 +2586,7 @@ Every mail refusal is JSON with `"status": "error"`, a human `message`, an `erro
 
 ```json
 {
-  "context": "mail_filter_recipe: The one filter to make in the destination mailbox so unwanted mail is sorted there: the text to paste and the steps, for the inbox's provider (Gmail, iCloud Mail and Apple Mail, Fastmail, Outlook, or a general recipe). | Params: dest_id (one of the account's destinations), or provider (gmail, icloud, outlook, yahoo, fastmail, other) for a sample | Auth: getUserByAuth | Error: That inbox is not on this account. | Fix: mail_status lists the destinations.",
+  "context": "mail_filter_recipe: The one filter to make in the destination mailbox so unwanted mail is sorted there: the text to paste and the steps, for the inbox's provider (Gmail, iCloud Mail and Apple Mail, Fastmail, Outlook, Yahoo Mail, or a general recipe). The steps are done by the person in their own mailbox settings: nothing in this API changes the mailbox. | Params: dest_id (one of the account's destinations), or provider (gmail, icloud, outlook, yahoo, fastmail, other) for a sample | Auth: getUserByAuth | Error: That inbox is not on this account. | Fix: mail_status lists the destinations.",
   "error_code": "not_found",
   "message": "That inbox is not on this account.",
   "status": "error"
@@ -2617,66 +2660,66 @@ HTTP 429
 
 ### All mail error codes
 
-| `error_code` | HTTP | Verbs | Meaning |
+| `error_code` | HTTP | Verbs | Meaning, and what to do next |
 |--------------|------|-------|---------|
-| `insufficient_role` | 403 | any with a minimum role | The token's role is too low |
-| `plan_required` | 403 | the plan-gated verbs | The plan does not include email forwarding |
-| `mail_unavailable` | 409 | all but `mail_catalog` | Mail verbs cannot be served by this server right now, or no service domain is live |
-| `database_error` | 500 | all | Server fault |
-| `invalid_name` | 400 | `mail_setup`, `mail_alias_add` | The name does not fit the naming rule |
-| `name_unavailable` | 409 | `mail_setup`, `mail_alias_add` | Reserved, taken, or reads like a name that is |
-| `already_set_up` | 409 | `mail_setup` | The account has its name already |
-| `no_alias` | 404 | `mail_alias_pause`, `mail_tag_deny`, `mail_alias_subject_tags`, `mail_destination_change` | The account has no name yet |
-| `not_found` | 404 | most | The inbox, name, domain or change is not on this account |
+| `insufficient_role` | 403 | any with a minimum role | The token's role is too low. `required_role` and `your_role` are in the reply: ask for a token with that role |
+| `plan_required` | 403 | the plan-gated verbs | The plan does not include email forwarding. Stop and tell the person: `upgrade_url` in the reply is where the plan is changed. Retrying does not help |
+| `mail_unavailable` | 409 | all but `mail_catalog` | Mail verbs cannot be served by this server right now, or no service domain is live. Try a regional endpoint, or later |
+| `database_error` | 500 | all | Server fault. Retry, or use a regional endpoint |
+| `invalid_name` | 400 | `mail_setup`, `mail_alias_add` | The name does not fit the naming rule (`naming` in `mail_catalog`). Pick a name that does |
+| `name_unavailable` | 409 | `mail_setup`, `mail_alias_add` | Reserved, taken, or reads like a name that is. Pick a different name; the reply never says which name was in the way |
+| `already_set_up` | 409 | `mail_setup` | The account has its name already (`details.local`, `details.addresses`). Nothing to do: go on to the inbox |
+| `no_alias` | 404 | `mail_alias_pause`, `mail_tag_deny`, `mail_alias_subject_tags`, `mail_destination_change` | The account has no name yet. `mail_setup` first, or pass `alias_id` for a name on your own domain |
+| `not_found` | 404 | most | The inbox, name, domain or change is not on this account. Read the ids again from `mail_status`, `mail_alias_list` or `mail_domain_list` |
 | `invalid_paused` | 400 | `mail_alias_pause` | `paused` is not 0 or 1 |
 | `invalid_sub_action` | 400 | `mail_tag_deny` | `sub_action` is not `add`, `remove` or `list` |
 | `invalid_tag` | 400 | `mail_tag_deny` | Not a plus-tag |
 | `tag_limit` | 409 | `mail_tag_deny` | 200 blocked tags already |
 | `invalid_on` | 400 | `mail_alias_subject_tags` | `on` is not 0, 1 or `default` |
-| `invalid_address` | 400 | `mail_destination_add` | Not an email address |
-| `own_domain` | 400 | `mail_destination_add` | A dxmail address cannot be a destination |
-| `destination_adds_locked` | 403 | `mail_destination_add` | Two "Not me" reports against the account |
-| `address_suppressed` | 403 | `mail_destination_add` | The address asked never to be mailed |
-| `already_verified` | 409 | `mail_destination_add` | The inbox is confirmed on this account already |
-| `already_added` | 409 | `mail_destination_add` | The inbox was added a moment ago |
-| `destination_limit` | 409 | `mail_destination_add`, `mail_destination_verify`, `mail_destination_change` | Two inboxes already |
-| `rate_minute`, `rate_day`, `rate_address`, `rate_unverified` | 429 | `mail_destination_add` | A send limit. `retry_after` seconds |
-| `invalid_code` | 400 | `mail_destination_verify` | `dest_id` or `code` missing or malformed |
-| `no_code` | 400 | `mail_destination_verify` | No code is waiting for the inbox |
-| `code_expired` | 400 | `mail_destination_verify` | The code is older than 15 minutes |
-| `code_wrong` | 400 | `mail_destination_verify` | Wrong code, tries left (`details.attempts_left`) |
-| `code_spent` | 400 | `mail_destination_verify` | The tries are used up: ask for a new code |
-| `confirm_mismatch` | 400 | `mail_destination_delete`, `mail_destination_change`, `mail_domain_delete`, `mail_alias_delete` | `confirm` does not match |
-| `only_destination` | 409 | `mail_destination_delete` | The only inbox the mail goes to cannot be removed |
-| `not_verified` | 409 | `mail_destination_change`, `mail_domain_delivery` | The inbox, or the domain, is not verified yet |
-| `already_live` | 409 | `mail_destination_change` | The mail already goes to that inbox |
-| `change_pending` | 409 | `mail_destination_change` | A change is waiting already |
-| `old_dest_required` | 400 | `mail_destination_change` | Say which of two inboxes is replaced |
-| `old_dest_not_live` | 400 | `mail_destination_change` | `old_dest_id` does not receive the mail |
+| `invalid_address` | 400 | `mail_destination_add` | Not a plain ASCII `local@domain` address |
+| `own_domain` | 400 | `mail_destination_add` | A dxmail address, or one at a domain dxmail receives mail for, cannot be a destination. Use the mailbox the person reads their mail in |
+| `destination_adds_locked` | 403 | `mail_destination_add` | Two "Not me" reports against the account. Stop: only support@doxx.net can lift it |
+| `address_suppressed` | 403 | `mail_destination_add` | The owner of that address asked never to be mailed. Use another inbox; this cannot be undone from the API |
+| `already_verified` | 409 | `mail_destination_add` | The inbox is verified on this account already (`details.dest_id`). Nothing to do; `mail_status` says whether it is `live` |
+| `already_added` | 409 | `mail_destination_add` | The inbox was added a moment ago by another request. The code is on its way: go on to `mail_destination_verify` |
+| `destination_limit` | 409 | `mail_destination_add`, `mail_destination_verify`, `mail_destination_change` | Two inboxes already. Remove one (`mail_destination_delete`), or with `mail_destination_change` use `mode=replace` and `old_dest_id` |
+| `rate_minute`, `rate_day`, `rate_address`, `rate_unverified` | 429 | `mail_destination_add` | A send limit on verification codes. Wait `retry_after` seconds (also the `Retry-After` header) before asking for another code; a code already sent stays good for its 15 minutes |
+| `invalid_code` | 400 | `mail_destination_verify` | `dest_id` or `code` missing or malformed. Send `dest_id` and the 6 digits |
+| `no_code` | 400 | `mail_destination_verify` | No code is waiting for the inbox. `mail_destination_add` with the same address sends a new one |
+| `code_expired` | 400 | `mail_destination_verify` | The code is older than 15 minutes. `mail_destination_add` with the same address sends a new one |
+| `code_wrong` | 400 | `mail_destination_verify` | Wrong code, tries left (`details.attempts_left`). Ask the person to read the code again before the tries run out |
+| `code_spent` | 400 | `mail_destination_verify` | The tries are used up. `mail_destination_add` with the same address sends a new code |
+| `confirm_mismatch` | 400 | `mail_destination_delete`, `mail_destination_change`, `mail_domain_delete`, `mail_alias_delete` | `confirm` does not match. Send the address (or the domain) exactly as the list verbs show it |
+| `only_destination` | 409 | `mail_destination_delete` | The only inbox the mail goes to cannot be removed. Move the mail to another verified inbox with `mail_destination_change` first |
+| `not_verified` | 409 | `mail_destination_change`, `mail_domain_delivery` | The inbox, or the domain, is not verified yet. `mail_destination_verify` or `mail_domain_verify` first |
+| `already_live` | 409 | `mail_destination_change` | The mail already goes to that inbox. Nothing to do |
+| `change_pending` | 409 | `mail_destination_change` | A change is waiting already (`pending_changes` in `mail_status`). Let it finish, or cancel it with `mail_destination_change_cancel` |
+| `old_dest_required` | 400 | `mail_destination_change` | The mail goes to two inboxes: pass `old_dest_id`, the one being replaced |
+| `old_dest_not_live` | 400 | `mail_destination_change` | `old_dest_id` does not receive the mail. Use a destination with `live: true` |
 | `invalid_mode` | 400 | `mail_destination_change`, `mail_domain_mode` | Not one of the modes |
-| `notice_not_queued` | 409 | `mail_destination_change` | The notice could not be queued; nothing was changed |
+| `notice_not_queued` | 409 | `mail_destination_change` | The notice could not be queued; nothing was changed. Call again |
 | `post_required` | 405 | the three link-token verbs | A link token must be sent by POST |
 | `invalid_link` | 400, 404 | the three link-token verbs | The link token is missing, malformed or unknown |
-| `already_applied` | 409 | `mail_destination_change_cancel` | The change has taken effect |
+| `already_applied` | 409 | `mail_destination_change_cancel` | The change has taken effect: too late to cancel. Ask for a change back to the old inbox, or write to support@doxx.net |
 | `already_cancelled` | 409 | `mail_destination_change_approve` | The change was cancelled |
 | `not_applied` | 409 | `mail_destination_change_approve` | The change could not be applied |
-| `invalid_provider` | 400 | `mail_filter_recipe` | Neither `dest_id` nor a known `provider` |
+| `invalid_provider` | 400 | `mail_filter_recipe` | Neither `dest_id` nor a known `provider`. Pass `dest_id` for the recipe of a real inbox, or one of the six providers |
 | `invalid_days` | 400 | `mail_stats` | `days` is not 7 or 30 |
 | `invalid_trace_id` | 400 | `mail_trace` | Not a trace ID |
-| `not_implemented` | 409 | `mail_trace` | Tracing is not available yet |
+| `not_implemented` | 409 | `mail_trace` | Tracing is not available yet. Do not retry |
 | `invalid_domain` | 400 | `mail_domain_add` | Not a domain that can be added |
-| `domain_taken` | 409 | `mail_domain_add` | Verified on another account |
-| `domain_limit` | 409 | `mail_domain_add` | Five domains already |
-| `destination_on_domain` | 409 | `mail_domain_add` | One of the account's inboxes is at that domain |
-| `txt_not_found` | 409 | `mail_domain_verify` | The TXT record is not visible yet |
+| `domain_taken` | 409 | `mail_domain_add` | Verified on another account. It has to be removed there first |
+| `domain_limit` | 409 | `mail_domain_add` | Five domains already. `mail_domain_delete` one first |
+| `destination_on_domain` | 409 | `mail_domain_add` | One of the account's inboxes is at that domain. Forward to an inbox at another domain first (`mail_destination_change`) |
+| `txt_not_found` | 409 | `mail_domain_verify` | The TXT record is not visible yet. Publish `details.verify_record` exactly, wait a few minutes, call `mail_domain_verify` again |
 | `invalid_pattern` | 400 | `mail_domain_mode` | A missing, malformed or misplaced pattern |
-| `not_available` | 409 | `mail_domain_mode` | The mode is saved and not in effect yet |
-| `aliases_exist` | 409 | `mail_domain_delete` | The domain still has names |
-| `domain_not_verified` | 409 | `mail_alias_add` | Verify the domain first |
-| `alias_limit` | 409 | `mail_alias_add` | Fifty names on the domain already |
-| `service_alias` | 409 | `mail_alias_delete` | The dxmail name cannot be removed |
+| `not_available` | 409 | `mail_domain_mode` | The mode is saved and not in effect yet. The domain works as `explicit`: add the names one by one |
+| `aliases_exist` | 409 | `mail_domain_delete` | The domain still has names (`details.aliases`). `mail_alias_delete` each, then delete the domain |
+| `domain_not_verified` | 409 | `mail_alias_add` | Verify the domain first (`mail_domain_verify`) |
+| `alias_limit` | 409 | `mail_alias_add` | Fifty names on the domain already. Remove one first |
+| `service_alias` | 409 | `mail_alias_delete` | The dxmail name cannot be removed. Pause it with `mail_alias_pause` |
 | `invalid_delivery` | 400 | `mail_domain_delivery` | `delivery` is not `forward` or `relay` |
 | `invalid_plus_address` | 400 | `mail_domain_delivery` | `plus_address` is not 0 or 1 |
-| `relay_mx_required` | 400 | `mail_domain_delivery` | No relay host given and none to suggest |
-| `invalid_relay_mx` | 400, 409 | `mail_domain_delivery` | The host cannot be the relay host (`details.reason`) |
+| `relay_mx_required` | 400 | `mail_domain_delivery` | No relay host given and none to suggest. Pass `relay_mx`, the host that holds the domain's mailboxes |
+| `invalid_relay_mx` | 400, 409 | `mail_domain_delivery` | The host cannot be the relay host (`details.reason`). Pass the mail host the provider gives for the domain; for `lookup_failed`, try again in a minute |
 | `infra_token_required`, `invalid_user_id`, `invalid_limit` | 401, 400, 400 | the operator verbs | See [Operator Verbs](#operator-verbs) |
