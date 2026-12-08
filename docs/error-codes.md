@@ -35,9 +35,11 @@ Most endpoints include a `context` field that provides structured information fo
 | **402** | Payment Required | Feature requires a paid subscription. The profile or feature needs a Pro plan. |
 | **403** | Forbidden | Access denied. You do not own the requested resource, or the action requires proof-of-work verification. |
 | **404** | Not Found | The requested resource (tunnel, domain, profile, device, address) does not exist or does not belong to your account. |
+| **405** | Method Not Allowed | The action must be sent by POST. Returned by the mail link-token endpoints when a link from a mail is fetched with GET. |
 | **409** | Conflict | Resource conflict. Examples: domain already registered, profile already in use on another device, seat limit reached, profile limit reached, IP slot limit reached, site mismatch. |
 | **422** | Unprocessable Entity | The request was well-formed but the data cannot be processed. Example: invalid DNS record content for the specified record type. |
 | **423** | Locked | The resource is locked and cannot be modified. Occurs when a profile has `ip_locked=1` and you attempt an address operation. |
+| **429** | Too Many Requests | A rate limit was reached. The mail endpoints return `retry_after` (seconds) in the body and a `Retry-After` header. |
 | **500** | Internal Server Error | An unexpected error occurred. Retry the request. If it persists, try a regional failover endpoint or contact support. |
 | **503** | Service Unavailable | The service is in a degraded state. Try a different regional endpoint. |
 
@@ -88,6 +90,25 @@ Returned by address assignment when the address's geographic site does not match
 ```
 
 Pass `update_location=1` to automatically resolve the mismatch by updating the profile's location to match the address.
+
+### `error_code`
+
+Returned by the mail endpoints on every refusal except a missing or invalid token. `error_code` is a stable word to branch on; `message` is the sentence to show. Some refusals carry more under `details`, and the rate limits carry `retry_after`.
+
+```json
+{
+  "status": "error",
+  "message": "That code is not right.",
+  "error_code": "code_wrong",
+  "details": {
+    "attempts_left": 2
+  },
+  "context": "mail_destination_verify: ..."
+}
+```
+HTTP 400
+
+The full list of mail error codes, with their HTTP statuses and the endpoints that return them, is in [Mail: Error Codes](endpoints/mail.md#error-codes).
 
 ### Profile Locked
 

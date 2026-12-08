@@ -57,6 +57,7 @@ For comprehensive parameter tables, response schemas, error handling, and exampl
 | [Devices](docs/endpoints/devices.md) | Device management, rename, delete |
 | [Saved Profiles](docs/endpoints/profiles.md) | WireGuard vs iOS profiles, static IPs, DNS hostnames |
 | [IP Addresses](docs/endpoints/addresses.md) | Static IPv4/IPv6, dedicated public IPs, assignment, rotation |
+| [Mail](docs/endpoints/mail.md) | dxmail email forwarding: your address on dxmail.ai and dxmail.si, inboxes, plus-tags, your own domains, replying through your address |
 | [Error Codes](docs/error-codes.md) | HTTP status codes, context field, extended error fields |
 
 ## Response Format
