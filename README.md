@@ -104,11 +104,12 @@ Each auth token has a role that controls which endpoints it can access:
 
 | Role | Access Level |
 |------|-------------|
-| **admin** | Full access: account management, token CRUD, geo/IP fencing, plus all net-admin and read-only permissions |
+| **admin** | Full access: account management, token CRUD, geo/IP fencing, plus all net-admin, mail-manager and read-only permissions |
 | **net-admin** | Network changes: tunnels, DNS, domains, firewall, proxy, profiles, IP addresses, plus all read-only permissions |
+| **mail-manager** | Mail only: set up and manage dxmail forwarding, destinations, own domains and reply settings, plus all read-only permissions |
 | **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses |
 
-Roles are hierarchical: `admin` > `net-admin` > `read-only`. The primary token from account creation is always `admin`. Additional tokens created via `create_token` default to `read-only`.
+Roles are hierarchical: `admin` > `net-admin` > `read-only`, and `admin` > `mail-manager` > `read-only`. `net-admin` and `mail-manager` stand side by side: neither includes the other. The primary token from account creation is always `admin`. Additional tokens created via `create_token` default to `read-only`.
 
 Endpoints that require a specific role return HTTP 403 with `{"status":"error","message":"insufficient_role"}` when the token's role is insufficient.
 

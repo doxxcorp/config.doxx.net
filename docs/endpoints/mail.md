@@ -23,9 +23,13 @@ There is nothing to read on doxx.net: no inbox, no folders, no held mail. The AP
 | Role | Mail verbs |
 |------|-----------|
 | any token (`read-only` and up) | `mail_catalog`, `mail_status`, `mail_alias_list`, `mail_domain_list`, `mail_filter_recipe`, `mail_stats`, `mail_trace`, `mail_egress_status`, `mail_tag_deny` with `sub_action=list` |
-| `net-admin` | `mail_alias_pause`, `mail_tag_deny` (`add`, `remove`) |
-| `admin` | `mail_setup`, `mail_alias_subject_tags`, `mail_destination_add`, `mail_destination_verify`, `mail_destination_delete`, `mail_destination_change`, `mail_destination_change_cancel` (with `change_id`), `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_domain_delete`, `mail_alias_add`, `mail_alias_delete` |
+| `net-admin` or `mail-manager` | `mail_alias_pause`, `mail_tag_deny` (`add`, `remove`) |
+| `mail-manager` | `mail_setup`, `mail_alias_subject_tags`, `mail_destination_add`, `mail_destination_verify`, `mail_destination_delete`, `mail_destination_change`, `mail_destination_change_cancel` (with `change_id`), `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_domain_delete`, `mail_alias_add`, `mail_alias_delete` |
 | none (link token from a mail, POST only) | `mail_destination_change_cancel` (with the link token), `mail_destination_change_approve`, `mail_destination_not_me` |
+
+**`mail-manager` is the role made for mail.** A `mail-manager` token may call every verb on this page, and everything a `read-only` token can call anywhere in the API. It can do nothing else: no tunnels, DNS, firewall, tokens or billing. It is the role to give an agent that only handles your email. Create one in the portal or app (Account > Auth Tokens, role Mail Manager) or with [`create_token`](tokens.md#create_token) and `role=mail-manager`.
+
+An `admin` token passes every check on this page too. `net-admin` and `mail-manager` stand side by side under `admin`, neither includes the other: a `net-admin` token can pause a name and block plus-tags, as it always could, and is refused with `insufficient_role` at the verbs in the `mail-manager` row.
 
 Bot tokens and device tokens cannot call mail verbs.
 
@@ -47,11 +51,11 @@ Bot tokens and device tokens cannot call mail verbs.
 
 ## Quickstart
 
-Six calls take an account from nothing to mail arriving in your inbox. You need an `admin` token on a paid plan, `curl` and `jq`.
+Six calls take an account from nothing to mail arriving in your inbox. You need a `mail-manager` token (or an `admin` one) on a paid plan, `curl` and `jq`.
 
 **If you are an agent doing this for someone**, three things are theirs, not yours:
 
-- **The token.** Ask for one with the `admin` role. A `net-admin` token, the role the API manifest suggests for network work, can only pause a name and block plus-tags; `mail_setup` answers HTTP 403 `insufficient_role` with it.
+- **The token.** Ask for one with the `mail-manager` role: it covers every mail verb and nothing outside mail except reading. An `admin` token works too, and is more than this needs. A `net-admin` token, the role the API manifest suggests for network work, can only pause a name and block plus-tags; `mail_setup` answers HTTP 403 `insufficient_role` with it.
 - **The name** (step 2). It is chosen once and cannot be changed, so ask which name they want before you call `mail_setup`.
 - **The code and the filter** (steps 4 and 5). The 6-digit code is mailed to their inbox, not returned to you: ask them to read it to you within 15 minutes (3 tries). The filter is made by them in their own mailbox settings; no call can make it. Give them `recipe.filter` and `recipe.steps` exactly as returned.
 
@@ -735,7 +739,7 @@ Response samples of `mail_catalog`, `mail_status`, `mail_alias_list`, `mail_doma
 | HTTP | `error_code` | Message | Cause |
 |------|--------------|---------|-------|
 | 401 | (none) | `Missing or invalid authentication` | Bad or missing token |
-| 403 | `insufficient_role` | `This action requires admin privileges. Your token has read-only access.` | The token's role is below the verb's minimum |
+| 403 | `insufficient_role` | `This action requires mail manager privileges. Your token has read-only access.` | The token's role is below the verb's minimum |
 | 403 | `plan_required` | `Your doxx.net plan does not support this feature. Please visit https://app.doxx.net/ops/account/subscription to review your plan.` | The verb needs the mail feature and the plan does not include it |
 | 409 | `mail_unavailable` | `Email forwarding is not available yet.` | This server cannot serve mail verbs right now (every verb but `mail_catalog`) |
 | 500 | `database_error` | `Database error` | A server fault. Retry, or use a regional endpoint |
@@ -889,7 +893,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Picks the account's one forwarding name. The name is issued on every service domain at once (`name@dxmail.ai` and `name@dxmail.si`) and `name+anything@` works without creating anything. A name that is reserved, taken, or too close to one that is (separators removed, look-alike characters folded) is refused with one sentence.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -1223,7 +1227,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Pauses or resumes forwarding for one of the account's names. While paused, mail is accepted and discarded; senders are not told.
 
-Role: `net-admin`. Plan: not required.
+Role: `net-admin` or `mail-manager`. Plan: not required.
 
 ### Parameters
 
@@ -1270,7 +1274,7 @@ The mail servers pick the change up within a few seconds.
 
 The plus-tags the account has blocked on a name. `name+anything@` works without setup; once a tag is on this list, mail to `name+tag@` is refused, which is how an address that was given to one sender is shut off.
 
-Role: `net-admin` for `add` and `remove`; any for `list`. Plan: not required.
+Role: `net-admin` or `mail-manager` for `add` and `remove`; any for `list`. Plan: not required.
 
 ### Parameters
 
@@ -1325,7 +1329,7 @@ The mail servers pick the change up within a few seconds.
 
 Turns subject tags on or off for one of the account's names. When on, mail to the name that was judged unwanted gets a tag at the start of its subject: the kind (`spam`, `phishing`, `scam`, `malware`, `suspicious`) and the two-letter country of the network that delivered it, like `[spam:cn]`, or `[spam]` when the country is not known. Mail that is wanted, and bulk mail, is never changed. Until the account chooses, a name on a domain with relay delivery is on and every other name is off (`subject_tags_default`).
 
-Role: `admin`. Plan: not required.
+Role: `mail-manager`. Plan: not required.
 
 ### Parameters
 
@@ -1386,7 +1390,7 @@ The mail servers pick the change up within a few seconds.
 
 Adds a real inbox to forward to and sends it a 6-digit code (good for 15 minutes, 3 tries). Calling it again with the same address sends a new code. Limits: one code a minute and 5 a day per account, 3 a day per inbox, 10 unverified inboxes per 30 days, 2 verified inboxes per account.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -1449,7 +1453,7 @@ The send limits answer HTTP 429 with `retry_after` (seconds) in the body and the
 
 Verifies an inbox with the code that was mailed to it. The first verified inbox starts receiving the account's mail at once (`live: true`). Once mail is being forwarded somewhere, a further inbox is verified here and then put in use with `mail_destination_change` (`next` says so).
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -1532,7 +1536,7 @@ For `no_code`, `code_expired` and `code_spent`, `mail_destination_add` with the 
 
 Removes an inbox from the account. Refused for the only inbox the mail is forwarded to: change it to another inbox instead. A pending change that involves the inbox is cancelled.
 
-Role: `admin`. Plan: not required.
+Role: `mail-manager`. Plan: not required.
 
 ### Parameters
 
@@ -1574,7 +1578,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Points the account's mail at a different verified inbox (`mode=replace`, the default) or adds a second one beside the first (`mode=add`). The change takes effect after 72 hours. Every inbox that receives the mail today is told at once, with a link that cancels the change and a link that approves it right away. A change whose notice could not be delivered is dropped, unless the old inbox no longer exists. One change at a time. The change applies to every name of the account.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -1646,9 +1650,9 @@ Queues the notice mails for the mail servers to send. The notice does not name t
 
 ## `mail_destination_change_cancel`
 
-Cancels a destination change that has not taken effect. From the account: `change_id` with an `admin` token. From the notice in the old inbox: the cancel token, by POST, with no account token.
+Cancels a destination change that has not taken effect. From the account: `change_id` with a `mail-manager` or `admin` token. From the notice in the old inbox: the cancel token, by POST, with no account token.
 
-Role: `admin` with `change_id`; none with a link token. Plan: not required.
+Role: `mail-manager` with `change_id`; none with a link token. Plan: not required.
 
 ### Parameters
 
@@ -2045,7 +2049,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Adds a domain the account owns, so chosen names on it can receive mail (`name@yourdomain`, and `name+anything@yourdomain`). Only the names you add receive mail; every other address on the domain is refused. If the domain is already a DNS zone on the same account it is verified at once. Otherwise the reply carries the TXT record to publish; calling again returns the same record. Up to 5 domains per account.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -2096,7 +2100,7 @@ Looks up the domain's MX records and keeps the hosts (`prior_mx`), so the domain
 
 Checks that the TXT record for a domain is published and marks the domain verified. Until then the domain forwards nothing and names cannot be added to it. A claim that is not verified within 7 days is dropped.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -2210,7 +2214,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Sets how a domain decides which addresses receive mail. `explicit` (the default, and the only mode available now): only the names you added. `pattern` and `any` are saved but not available yet: the reply is `error_code` `not_available` and the domain keeps working as `explicit`.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -2255,7 +2259,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Chooses how the mail of one of the account's verified domains is delivered. `forward` (the default): to the account's inboxes. `relay`: the domain stays at its own mail host (Google Workspace, Microsoft 365, Fastmail, your own server), its MX points at `mail.dxmail.ai`, and dxmail delivers each scanned message to that host for the same address. `relay` needs `relay_mx`, the public name of that host; when it is left out, the host the domain already has is used, or else the domain's first MX host from when it was added (`relay_mx_suggested` is then `true`). The host must resolve, must not be dxmail, and must not be the domain itself. Going back to `forward` keeps `relay_mx` for a later switch. A `name@dxmail.ai` address is always forward.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -2323,7 +2327,7 @@ The mail servers pick the change up within a few seconds. With `relay_mx`, looks
 
 Removes a domain from the account. Refused while the domain still has names: remove them first.
 
-Role: `admin`. Plan: not required.
+Role: `mail-manager`. Plan: not required.
 
 ### Parameters
 
@@ -2369,7 +2373,7 @@ The mail servers stop accepting the domain within a few seconds. Point the domai
 
 Adds a name on one of the account's verified domains: `name@yourdomain` and `name+anything@yourdomain` then receive mail, forwarded to the account's inboxes, or on a domain with relay delivery passed to the domain's mail host for the same address. Any name that fits the naming rule may be used on your own domain, reserved words included. A name that reads the same as one already on the domain is refused. Up to 50 names per domain.
 
-Role: `admin`. Plan: required.
+Role: `mail-manager`. Plan: required.
 
 ### Parameters
 
@@ -2434,7 +2438,7 @@ The mail servers pick the name up within a few seconds.
 
 Removes a name from one of the account's own domains. Mail to it is refused from then on. The dxmail name (the one on `dxmail.ai` and `dxmail.si`) cannot be removed, only paused.
 
-Role: `admin`. Plan: not required.
+Role: `mail-manager`. Plan: not required.
 
 ### Parameters
 
@@ -2618,13 +2622,15 @@ A mail verb never answers 5xx for something the caller caused or can fix. The on
   "context": "mail_setup: ...",
   "error": "insufficient_role",
   "error_code": "insufficient_role",
-  "message": "This action requires admin privileges. Your token has read-only access.",
-  "required_role": "admin",
+  "message": "This action requires mail manager privileges. Your token has read-only access.",
+  "required_role": "mail-manager",
   "status": "error",
   "your_role": "read-only"
 }
 ```
 HTTP 403
+
+`required_role` names the verb's minimum: `mail-manager` for most mail verbs, `net-admin` for `mail_alias_pause` and for `mail_tag_deny` with `add` or `remove` (a `mail-manager` token passes those two as well). An `admin` token passes all of them.
 
 ### Plan (`plan_required`)
 
@@ -2662,7 +2668,7 @@ HTTP 429
 
 | `error_code` | HTTP | Verbs | Meaning, and what to do next |
 |--------------|------|-------|---------|
-| `insufficient_role` | 403 | any with a minimum role | The token's role is too low. `required_role` and `your_role` are in the reply: ask for a token with that role |
+| `insufficient_role` | 403 | any with a minimum role | The token's role is too low. `required_role` and `your_role` are in the reply: ask the person for a token with the `mail-manager` role, which passes every mail verb (`admin` does too) |
 | `plan_required` | 403 | the plan-gated verbs | The plan does not include email forwarding. Stop and tell the person: `upgrade_url` in the reply is where the plan is changed. Retrying does not help |
 | `mail_unavailable` | 409 | all but `mail_catalog` | Mail verbs cannot be served by this server right now, or no service domain is live. Try a regional endpoint, or later |
 | `database_error` | 500 | all | Server fault. Retry, or use a regional endpoint |

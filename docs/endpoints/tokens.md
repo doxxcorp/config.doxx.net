@@ -10,11 +10,12 @@ All token management endpoints require authentication with an existing token. Th
 
 | Role | Permissions |
 |------|------------|
-| **admin** | Full access: everything net-admin can do, plus account management (update_profile, delete_account, create_account_recovery), token CRUD (create_token, revoke_token, unrevoke_token, delete_token, update_token), geo/IP fencing, tunnel scoping, device deletion, and Apple/billing operations |
+| **admin** | Full access: everything net-admin and mail-manager can do, plus account management (update_profile, delete_account, create_account_recovery), token CRUD (create_token, revoke_token, unrevoke_token, delete_token, update_token), geo/IP fencing, tunnel scoping, device deletion, and Apple/billing operations |
 | **net-admin** | Network configuration: everything read-only can do, plus create/update/delete tunnels, manage DNS records and domains, firewall rules, proxy settings, saved profiles, IP address assignment, device rename/offline, and subscription device management |
+| **mail-manager** | Mail: everything read-only can do, plus set up and manage dxmail forwarding, destinations, own domains and reply settings (every [`mail_*` verb](mail.md)). Nothing else: no tunnels, DNS, tokens or billing. Ideal for an agent that only handles your email |
 | **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses, blocklist stats, proxy config. No modifications. |
 
-Roles are hierarchical: `admin` includes all `net-admin` permissions, which includes all `read-only` permissions. The primary token created at account signup is always `admin`. New tokens created via `create_token` default to `read-only` if no role is specified.
+Roles are hierarchical: `admin` includes all `net-admin` and all `mail-manager` permissions, and each of those includes all `read-only` permissions. `net-admin` and `mail-manager` stand side by side, neither includes the other: a `net-admin` token cannot set up mail, and a `mail-manager` token cannot change the network. The primary token created at account signup is always `admin`. New tokens created via `create_token` default to `read-only` if no role is specified.
 
 ---
 
@@ -93,7 +94,7 @@ Generate a new auth token for the account.
 | `create_token` | Yes | Set to `1` |
 | `token` | Yes | Your auth token (must be `admin` role) |
 | `label` | No | Human-readable name (max 64 chars, alphanumeric + spaces/hyphens/apostrophes/periods) |
-| `role` | No | `admin`, `net-admin`, or `read-only`. Defaults to `read-only` |
+| `role` | No | `admin`, `net-admin`, `mail-manager`, or `read-only`. Defaults to `read-only` |
 | `expires_at` | No | Expiration time in RFC3339 format (e.g. `2027-01-01T00:00:00Z`). Omit for no expiration |
 
 **Response:**
@@ -214,7 +215,7 @@ Update a token's label, role, or expiration. Can be used to reactivate an expire
 | `token` | Yes | Your auth token (must be `admin` role) |
 | `target_token` | Yes | Full token string to update |
 | `label` | No | New label |
-| `role` | No | New role: `admin`, `net-admin`, or `read-only` |
+| `role` | No | New role: `admin`, `net-admin`, `mail-manager`, or `read-only` |
 | `expires_at` | No | New expiration (RFC3339), or `never` or `null` to remove expiration |
 
 **Response:**

@@ -20,11 +20,12 @@ Each auth token has a role that determines what it can do:
 
 | Role | Permissions |
 |------|------------|
-| **admin** | Full access: everything net-admin can do, plus account management (update_profile, delete_account, create_account_recovery), token CRUD (create_token, revoke_token, unrevoke_token, delete_token, update_token), geo/IP fencing, tunnel scoping, device deletion, and Apple/billing operations |
+| **admin** | Full access: everything net-admin and mail-manager can do, plus account management (update_profile, delete_account, create_account_recovery), token CRUD (create_token, revoke_token, unrevoke_token, delete_token, update_token), geo/IP fencing, tunnel scoping, device deletion, and Apple/billing operations |
 | **net-admin** | Network configuration: everything read-only can do, plus create/update/delete tunnels, manage DNS records and domains, firewall rules, proxy settings, saved profiles, IP address assignment, device rename/offline, and subscription device management |
+| **mail-manager** | Mail: everything read-only can do, plus set up and manage dxmail forwarding, destinations, own domains and reply settings (every [`mail_*` verb](endpoints/mail.md)). Nothing else: no tunnels, DNS, tokens or billing. Ideal for an agent that only handles your email |
 | **read-only** | View only: list tunnels, servers, domains, DNS records, firewall rules, profiles, addresses, blocklist stats, proxy config. No modifications. |
 
-Roles are hierarchical: `admin` includes all `net-admin` permissions, which includes all `read-only` permissions. The primary token created at account signup is always `admin`. New tokens created via `create_token` default to `read-only` if no role is specified.
+Roles are hierarchical: `admin` includes all `net-admin` and all `mail-manager` permissions, and each of those includes all `read-only` permissions. `net-admin` and `mail-manager` stand side by side, neither includes the other: a `net-admin` token cannot set up mail, and a `mail-manager` token cannot change the network. The primary token created at account signup is always `admin`. New tokens created via `create_token` default to `read-only` if no role is specified.
 
 ## RBAC Enforcement
 
