@@ -396,7 +396,7 @@ Names on a domain you own work like your dxmail name: `hello@example.com` and `h
 | Use it when | The addresses on the domain are not mailboxes of their own: mail for `hello@example.com` should land in the inbox you verified (`you@gmail.com`) | The addresses are real mailboxes at a mail host (Google Workspace, Microsoft 365, Fastmail, your own server) and should stay there |
 | Mail goes to | The account's inboxes (`destinations` in `mail_status`) | The domain's own mail host, for the same address. The account's inboxes are not used |
 | Steps | 1, 2, 3, 4 | 1, 2, 3, then 5, and the MX record (step 4) last |
-| Names to add | Every address that should receive mail | The same: every mailbox at the host that should keep receiving mail. A mailbox you did not add is refused once the MX points at dxmail |
+| Names to add | Every address that should receive mail | Either the same, or none: with `mail_domain_mode` `any` (catch-all) every address the host accepts receives mail, and an address the host does not know is refused to the sender |
 | Answering | Through a reply address (see [Replying and Sending](#replying-and-sending-through-your-address)) | From the mailbox itself, as before |
 | Subject tags | Off unless turned on | On unless turned off |
 
@@ -565,7 +565,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 Do the steps in this order, so no mail is judged as spoofed on the way:
 
-1. Add a name (`mail_alias_add`) for **every** address at the host that should receive mail. With relay, as with forward, only the names you added pass; mail to any other address on the domain is refused.
+1. Decide who receives mail. Either add a name (`mail_alias_add`) for **every** address at the host that should receive mail (only those pass; mail to any other address on the domain is refused), or make the domain a **catch-all** with `mail_domain_mode=1&domain_id=11&mode=any`: then every address the host accepts receives mail and nothing needs adding. In catch-all mode dxmail asks the host at RCPT time whether the address exists, so an unknown address is refused to the sender exactly as the host itself would refuse it, and nothing is scanned or bounced for it. A whole Google Workspace or Microsoft 365 domain, groups and aliases included, goes behind dxmail with the one call.
 2. Tell the mail host that dxmail is its inbound gateway, by allow-listing the dxmail delivery block **`2602:f5c1:200::/40`**. dxmail delivers to Google and Microsoft over IPv6 from this block only, so this one line is the whole allow-list, and it covers mail sites added later.
 3. Set the MX record to `5 mail.dxmail.ai` (step 4 above).
 
@@ -2212,7 +2212,13 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_domain_mode`
 
-Sets how a domain decides which addresses receive mail. `explicit` (the default, and the only mode available now): only the names you added. `pattern` and `any` are saved but not available yet: the reply is `error_code` `not_available` and the domain keeps working as `explicit`.
+Sets how a domain decides which addresses receive mail.
+
+- `explicit` (the default): only the names you added with `mail_alias_add`.
+- `any`: a catch-all, for a domain in **relay** delivery. Every address is accepted and the domain's own mail host is asked, at RCPT time, whether it exists; its answer is the sender's. An address the host does not know is refused to the sender at once (nothing is scanned, nothing is bounced by dxmail), an address it knows is scanned and relayed as usual. No names need adding: this is how a whole Google Workspace or Microsoft 365 domain goes behind dxmail. On a domain that forwards, `any` is saved but not in effect (HTTP 409 `not_available`, `details.reason` `forward_delivery`): a catch-all is never forwarded into inboxes. It takes effect the moment the domain is switched to relay (`mail_domain_delivery`), and stops if it is switched back.
+- `pattern`: saved but not available yet (HTTP 409 `not_available`).
+
+`effective_mode` in every domain object (`mail_domain_list`, `mail_status`) says what is in effect now. Names you did add on a catch-all domain keep their own settings (subject tags, pause, blocked plus-tags); every other address follows the domain.
 
 Role: `mail-manager`. Plan: required.
 
@@ -2229,7 +2235,7 @@ Role: `mail-manager`. Plan: required.
 
 ```bash
 curl -s -X POST https://config.doxx.net/v1/ \
-  -d "mail_domain_mode=1&token=$TOKEN&domain_id=11&mode=explicit" | jq .
+  -d "mail_domain_mode=1&token=$TOKEN&domain_id=11&mode=any" | jq .
 ```
 
 ### Response
@@ -2237,11 +2243,14 @@ curl -s -X POST https://config.doxx.net/v1/ \
 ```json
 {
   "domain_id": 11,
-  "effective_mode": "explicit",
-  "mode": "explicit",
+  "effective_mode": "any",
+  "mode": "any",
+  "note": "Every address the domain's mail host accepts receives mail; no names need adding. An address the host does not know is refused to the sender at once, and never forwarded.",
   "status": "success"
 }
 ```
+
+With `mode=explicit` the reply is the same shape with `"effective_mode": "explicit"` and the note `Only the names you add receive mail.`
 
 ### Errors
 
@@ -2251,7 +2260,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
 | 400 | `invalid_pattern` | `A pattern goes with mode=pattern only.` | `pattern` given with `explicit` or `any` |
 | 400 | `invalid_pattern` | `A pattern is 1 to 64 characters: letters, digits, . _ - and * for any run of characters.` | `mode=pattern` with a missing or malformed pattern |
 | 404 | `not_found` | `That domain is not on this account.` | `domain_id` is not one of the account's domains |
-| 409 | `not_available` | `That mode is not available yet. Your choice is saved; until it is available, only the names you add receive mail.` | `pattern` or `any`. `details` carries `domain_id`, `mode`, `effective_mode` (`explicit`) and `stored` (`true`) |
+| 409 | `not_available` | `mode any is in effect for relay delivery only: the domain's own mail host says which addresses exist. This domain forwards, so only the names you add receive mail. Your choice is saved and takes effect when the domain is switched to relay.` | `mode=any` on a domain in forward delivery. `details` carries `domain_id`, `mode`, `effective_mode` (`explicit`), `stored` (`true`) and `reason` (`forward_delivery`); `fix` names the `mail_domain_delivery` call |
+| 409 | `not_available` | `That mode is not available yet. Your choice is saved; until it is available, only the names you add receive mail.` | `pattern`. `details` carries `domain_id`, `mode`, `effective_mode` (`explicit`) and `stored` (`true`) |
 
 ---
 
@@ -2719,7 +2729,7 @@ HTTP 429
 | `destination_on_domain` | 409 | `mail_domain_add` | One of the account's inboxes is at that domain. Forward to an inbox at another domain first (`mail_destination_change`) |
 | `txt_not_found` | 409 | `mail_domain_verify` | The TXT record is not visible yet. Publish `details.verify_record` exactly, wait a few minutes, call `mail_domain_verify` again |
 | `invalid_pattern` | 400 | `mail_domain_mode` | A missing, malformed or misplaced pattern |
-| `not_available` | 409 | `mail_domain_mode` | The mode is saved and not in effect yet. The domain works as `explicit`: add the names one by one |
+| `not_available` | 409 | `mail_domain_mode` | `pattern` is saved and not in effect; `any` is saved and not in effect on a forwarding domain (`details.reason` `forward_delivery`): switch the domain to relay or add the names one by one |
 | `aliases_exist` | 409 | `mail_domain_delete` | The domain still has names (`details.aliases`). `mail_alias_delete` each, then delete the domain |
 | `domain_not_verified` | 409 | `mail_alias_add` | Verify the domain first (`mail_domain_verify`) |
 | `alias_limit` | 409 | `mail_alias_add` | Fifty names on the domain already. Remove one first |
