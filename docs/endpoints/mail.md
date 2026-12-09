@@ -567,7 +567,8 @@ Do the steps in this order, so no mail is judged as spoofed on the way:
 
 1. Decide who receives mail. Either add a name (`mail_alias_add`) for **every** address at the host that should receive mail (only those pass; mail to any other address on the domain is refused), or make the domain a **catch-all** with `mail_domain_mode=1&domain_id=11&mode=any`: then every address the host accepts receives mail and nothing needs adding. In catch-all mode dxmail asks the host at RCPT time whether the address exists, so an unknown address is refused to the sender exactly as the host itself would refuse it, and nothing is scanned or bounced for it. A whole Google Workspace or Microsoft 365 domain, groups and aliases included, goes behind dxmail with the one call.
 2. Tell the mail host that dxmail is its inbound gateway, by allow-listing the dxmail delivery block **`2602:f5c1:200::/40`**. dxmail delivers to Google and Microsoft over IPv6 from this block only, so this one line is the whole allow-list, and it covers mail sites added later.
-3. Set the MX record to `5 mail.dxmail.ai` (step 4 above).
+3. If the domain publishes an MTA-STS policy (`_mta-sts.<domain>` TXT and `https://mta-sts.<domain>/.well-known/mta-sts.txt`), change its `mx:` lines to `mail.dxmail.ai` and bump the `id` in the TXT record **before** the MX moves. The `mx:` list names the hosts allowed to receive the domain's mail, nothing else; a policy in `enforce` mode that still names only the old host makes Gmail and Outlook refuse to deliver to dxmail for up to its `max_age`. Listing both hosts while the MX moves is fine.
+4. Set the MX record to `5 mail.dxmail.ai` (step 4 above).
 
 **Google Workspace** (`setup.instructions` = `google_inbound_gateway`)
 
