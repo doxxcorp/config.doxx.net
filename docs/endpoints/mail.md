@@ -725,6 +725,21 @@ The tag is the class (`spam`, `scam`, `phishing`, `malware`), or `suspicious` wh
 
 **What is not forwarded.** A message carrying a malicious attachment is not forwarded, and mail to a paused name is accepted and discarded. `dropped` in `mail_stats` counts the messages that were not forwarded. Mail to an address that does not exist (an unknown name, a blocked plus-tag, a removed name) is refused to the sender.
 
+## Allowing and Blocking Senders
+
+dxmail keeps no list of senders, allowed or blocked, for any account: a list of who you correspond with is personal data, and the verdict is made from the message and from what your own mailbox does. So there is no call that whitelists or blacklists an address. What there is:
+
+| You want | Do this |
+|----------|---------|
+| Never see mail from one sender or domain again | Block it in your own mailbox (Gmail: Block sender; Outlook: Blocked senders; iCloud: Block). dxmail still scans and forwards it; your mailbox drops it. For a plus-tag you gave out (`you+shop@`), `mail_tag_deny` refuses it at the door instead |
+| A sender keeps landing in Spam or with a tag although you want it | Mark it **Not spam** in your mailbox. Gmail and Outlook then stop filing that sender as spam even when dxmail tagged it. On a relay domain (Google Workspace), the **Not spam** click is also the correction signal the operator's daily review reads; nothing to forward anywhere |
+| A sender you have never written to is treated as a first contact | Reply to it once from a `live` inbox (forward mode) or from the mailbox itself (relay): a sender you answered is a correspondent from then on (`REPLIED` in the judge's view), learned from your behaviour, never typed |
+| A whole domain's mail should never be junked, only flagged | Relay domains: `mail_domain_delivery` with `suspicious=warn`. Mail the two judges disagreed on then stays in the inbox with the `[suspicious:cc]` subject tag; agreed spam, scam and phishing are still filed |
+| Mail from a list or group at your own domain is judged as the group | Nothing to do: dxmail reads the list's `X-Original-Sender` and judges the original author (Google Groups), from Dec 10 2026 |
+| A message was wrongly judged and you want it fixed for everyone | Forward it **as an attachment** (so its headers survive) to support@doxx.net with the `X-Dxmail-Trace` id; the operators replay it and fix the judge, not a list |
+
+Gmail only: a filter with **Never send it to Spam** on `from:sender` overrides both Gmail's and dxmail's verdict for that sender, which is the closest thing to a whitelist, and it lives in your mailbox, not on doxx.net.
+
 ## What dxmail Never Stores
 
 - **No mail.** dxmail is not a mailbox. A message is passed to your inbox while the sender is still connected. A message your inbox cannot take at that moment waits in a retry queue and is removed when it is delivered or the retries run out. Delivered mail is not stored: there is no copy, no archive and no sent folder.
@@ -2288,6 +2303,7 @@ Role: `mail-manager`. Plan: required.
 | `delivery` | Yes | `forward` or `relay` |
 | `relay_mx` | With `relay`, see above | A host name like `aspmx.l.google.com` |
 | `plus_address` | No | With `relay`: `1` when the host accepts `name+tag@` addresses (the default), `0` when it does not. Answers show it as `relay_plus_address`. Not the `plus_address` of a destination |
+| `suspicious` | No | How a verdict the two judges disagreed on is delivered on a relay domain. `junk` (the default): as its class, like every unwanted verdict. `warn`: to the plain address over the clean pool, with `X-Dxmail-Verdict: suspicious` and the `[suspicious:cc]` subject tag as the only warning, so a host that files by the header (Gmail with the inbound-gateway regexp) leaves it in the inbox. Kept when left out; shown as `suspicious` on the domain object |
 
 ### Example
 
