@@ -22,9 +22,9 @@ There is nothing to read on doxx.net: no inbox, no folders, no held mail. The AP
 
 | Role | Mail verbs |
 |------|-----------|
-| any token (`read-only` and up) | `mail_catalog`, `mail_status`, `mail_alias_list`, `mail_domain_list`, `mail_filter_recipe`, `mail_stats`, `mail_trace`, `mail_egress_status`, `mail_tag_deny` with `sub_action=list` |
+| any token (`read-only` and up) | `mail_catalog`, `mail_status`, `mail_alias_list`, `mail_domain_list`, `mail_filter_recipe`, `mail_stats`, `mail_trace`, `mail_egress_status`, `mail_tag_deny` with `sub_action=list`, `mail_feedback` with `sub_action=list` |
 | `net-admin` or `mail-manager` | `mail_alias_pause`, `mail_tag_deny` (`add`, `remove`) |
-| `mail-manager` | `mail_setup`, `mail_alias_subject_tags`, `mail_destination_add`, `mail_destination_verify`, `mail_destination_delete`, `mail_destination_change`, `mail_destination_change_cancel` (with `change_id`), `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_domain_delete`, `mail_alias_add`, `mail_alias_delete` |
+| `mail-manager` | `mail_setup`, `mail_alias_subject_tags`, `mail_alias_suspicious`, `mail_feedback` (reporting), `mail_destination_add`, `mail_destination_verify`, `mail_destination_delete`, `mail_destination_change`, `mail_destination_change_cancel` (with `change_id`), `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_domain_delete`, `mail_alias_add`, `mail_alias_delete` |
 | none (link token from a mail, POST only) | `mail_destination_change_cancel` (with the link token), `mail_destination_change_approve`, `mail_destination_not_me` |
 
 **`mail-manager` is the role made for mail.** A `mail-manager` token may call every verb on this page, and outside it only `auth`, `version_check`, `user_list_tokens` (which shows it its own row), `get_profile` and `tos_status`. It can do nothing else: no tunnel, DNS, firewall, device, server, token or billing calls, not even their list verbs; any other trigger answers HTTP 403 `insufficient_role` with `error_code` `mail_manager_restricted` and the allowed list. It is the role to give an agent that only handles your email. Create one in the portal or app (Account > Auth Tokens, role Mail Manager) or with [`create_token`](tokens.md#create_token) and `role=mail-manager`.
@@ -734,9 +734,9 @@ dxmail keeps no list of senders, allowed or blocked, for any account: a list of 
 | Never see mail from one sender or domain again | Block it in your own mailbox (Gmail: Block sender; Outlook: Blocked senders; iCloud: Block). dxmail still scans and forwards it; your mailbox drops it. For a plus-tag you gave out (`you+shop@`), `mail_tag_deny` refuses it at the door instead |
 | A sender keeps landing in Spam or with a tag although you want it | Mark it **Not spam** in your mailbox. Gmail and Outlook then stop filing that sender as spam even when dxmail tagged it. On a relay domain (Google Workspace), the **Not spam** click is also the correction signal the operator's daily review reads; nothing to forward anywhere |
 | A sender you have never written to is treated as a first contact | Reply to it once from a `live` inbox (forward mode) or from the mailbox itself (relay): a sender you answered is a correspondent from then on (`REPLIED` in the judge's view), learned from your behaviour, never typed |
-| A whole domain's mail should never be junked, only flagged | Relay domains: `mail_domain_delivery` with `suspicious=warn`. Mail the two judges disagreed on then stays in the inbox with the `[suspicious:cc]` subject tag; agreed spam, scam and phishing are still filed |
+| Disagreed verdicts should be flagged, not junked | For the whole domain (relay): `mail_domain_delivery` with `suspicious=warn`. For one address, yours or one name on your domain: `mail_alias_suspicious` with `on=warn`. Mail the two judges disagreed on then stays in the inbox with the `[suspicious:cc]` subject tag; agreed spam, scam and phishing are still filed |
 | Mail from a list or group at your own domain is judged as the group | Nothing to do: dxmail reads the list's `X-Original-Sender` and judges the original author (Google Groups), from Dec 10 2026 |
-| A message was wrongly judged and you want it fixed for everyone | Forward it **as an attachment** (so its headers survive) to support@doxx.net with the `X-Dxmail-Trace` id; the operators replay it and fix the judge, not a list |
+| A message was wrongly judged and you want it fixed for everyone | `mail_feedback` with the message's `X-Dxmail-Trace` id and `not_spam` or `is_spam`: no forwarding, nothing of the message leaves your mailbox; the operators review it by trace id and fix the judge, not a list. If they need the content, forward it **as an attachment** to support@doxx.net |
 
 Gmail only: a filter with **Never send it to Spam** on `from:sender` overrides both Gmail's and dxmail's verdict for that sender, which is the closest thing to a whitelist, and it lives in your mailbox, not on doxx.net.
 
@@ -2515,6 +2515,116 @@ The mail servers stop accepting the name within a few seconds.
 
 ---
 
+## `mail_alias_suspicious`
+
+How mail to one name that the two judges **disagreed** on is delivered: the `[suspicious]` band, where most false positives live. `warn`: it reaches the inbox with `X-Dxmail-Verdict: suspicious` and the `[suspicious:cc]` subject tag as the only warning (a host filing by the header, like Gmail with the inbound-gateway regexp, leaves it in the inbox). `junk`: it is treated as its class, like every unwanted verdict. `default`: follow the domain (`mail_domain_delivery` `suspicious=` on a relay domain; `junk` for a forward name). Mail the judges agreed is unwanted is never affected.
+
+Per name. On a catch-all relay domain, add the one address as a name (`mail_alias_add`) to give it a setting of its own; every address you did not add follows the domain.
+
+Role: `mail-manager`. Plan: not required.
+
+### Parameters
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `token` | Yes | Auth token |
+| `on` | Yes | `warn`, `junk` or `default` |
+| `alias_id` | No | One of the account's names (`id` in `mail_alias_list`). Default: the dxmail name |
+
+### Example
+
+```bash
+curl -s -X POST https://config.doxx.net/v1/ \
+  -d "mail_alias_suspicious=1&token=$TOKEN&alias_id=43&on=warn" | jq .
+```
+
+### Response
+
+```json
+{
+  "alias": {
+    "id": 43,
+    "local": "support",
+    "kind": "customer",
+    "domain_id": 11,
+    "domain": "example.com",
+    "addresses": ["support@example.com"],
+    "paused": false,
+    "subject_tags": true,
+    "subject_tags_default": true,
+    "suspicious": "warn",
+    "suspicious_default": "junk",
+    "created_at": "2026-12-08T14:25:00Z"
+  },
+  "note": "Mail to this name that the two judges disagreed on reaches the inbox, with X-Dxmail-Verdict: suspicious and a [suspicious] subject tag as the warning. Mail the judges agreed is unwanted is still filed.",
+  "status": "success"
+}
+```
+
+Every alias object (`mail_status`, `mail_alias_list`, `mail_domain_list`, `mail_alias_add`) carries `suspicious` (in effect) and `suspicious_default` (what applies while the name has no choice of its own).
+
+### Errors
+
+| HTTP | `error_code` | Cause |
+|------|--------------|-------|
+| 400 | `invalid_on` | Not `warn`, `junk` or `default` |
+| 404 | `no_alias` | No dxmail name yet and no `alias_id` |
+| 404 | `not_found` | `alias_id` is not one of the account's names |
+
+---
+
+## `mail_feedback`
+
+Tell dxmail it was wrong about one message, by the `X-Dxmail-Trace` id on it: `not_spam` when it was wrongly junked or tagged, `is_spam` when it was missed. This is the correction channel for an account or an organisation behind dxmail, and the only one: nothing is forwarded, no mailbox is read, and no address or content reaches doxx.net. The trace id joins to the mail server's own record of the message (hashes, tiers, reasons) for the daily review that tunes the judge for everyone.
+
+A correction is **not a list**. It never changes how this account's mail from that sender is judged. To stop a sender for yourself, block it in your mailbox or refuse its plus-tag with `mail_tag_deny`; to keep disagreed verdicts out of Spam, `mail_alias_suspicious` or `mail_domain_delivery` `suspicious=warn`.
+
+One record per message; reporting the same trace again replaces the label. 200 corrections a day per account.
+
+Role: `mail-manager` to report; any token for `sub_action=list`. Plan: not required.
+
+### Parameters
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `token` | Yes | Auth token |
+| `trace_id` | Yes (to report) | The `X-Dxmail-Trace` header of the message: `dx-` and 16 characters. In Gmail: Show original |
+| `label` | Yes (to report) | `not_spam` or `is_spam` |
+| `source` | No | `api` (default), `app`, `portal` |
+| `sub_action` | No | `list`: the account's own corrections of the last 30 days |
+
+### Example
+
+```bash
+curl -s -X POST https://config.doxx.net/v1/ \
+  -d "mail_feedback=1&token=$TOKEN&trace_id=dx-bakri2syel3lrkty&label=not_spam" | jq .
+```
+
+### Response
+
+```json
+{
+  "trace_id": "dx-bakri2syel3lrkty",
+  "label": "not_spam",
+  "recorded": true,
+  "changed": true,
+  "note": "Recorded. The message is reviewed by trace id only: nothing of it is read or stored on doxx.net, and nothing about its sender is remembered against your account. Corrections tune the judge for everyone; they are not a list.",
+  "status": "success"
+}
+```
+
+`sub_action=list` returns `feedback` (`trace_id`, `label`, `source`, `created_at`, `updated_at`, `reviewed`), `days` and `per_day`.
+
+### Errors
+
+| HTTP | `error_code` | Cause |
+|------|--------------|-------|
+| 400 | `invalid_trace_id` | Not `dx-` and 16 characters |
+| 400 | `invalid_label` | Not `not_spam` or `is_spam` |
+| 429 | `rate_day` | 200 corrections today already (`details.per_day`) |
+
+---
+
 ## `mail_egress_status`
 
 Sending as one of the account's addresses. There is nothing to call: the person writes from the inbox their mail is forwarded to (a destination with `live: true`) to `<alias>+<local>=<domain>@<alias-domain>`, where `<alias>` is the account's name and `<local>` and `<domain>` are the two halves of the other person's address; Reply on a forwarded message already goes there. See [Replying and Sending](#replying-and-sending-through-your-address). Tells whether the plan includes it (`enabled`), whether sending is locked and why, the strikes of the last 30 days, the limits, and today's counts. Every outgoing message is scanned; three refused messages in 30 days, or one carrying malware, lock sending until support reviews it. Receiving is never affected. There is nothing to switch on: sending follows the plan.
@@ -2591,6 +2701,10 @@ Operator only (infra token in the `X-Auth-Token` header; an account token is ref
 | `by` | No | Who is unlocking, up to 64 characters. Default `infra` |
 
 Returns `unlocked` (`false` when the account was not locked), `account` and `message`. The `account` object: `user_id`, `locked`, `locked_reason`, `locked_at`, `unlocked_at`, `unlocked_by`, `strikes_30d`, `limits` (the four limits in effect) and `overrides` (the same four; `null` = the plan default). The mail servers pick the change up within a few seconds.
+
+### `mail_feedback_review`
+
+Infra token. The corrections accounts reported with `mail_feedback`, across accounts, not yet reviewed, newest first (`days` 1 to 90, default 7; `all=1` includes reviewed ones). Each is a trace id and a label; the review joins the trace id to the mail node's trace record (`/var/spool/dn-mx/trace/`) for the verdict, the tiers and the reasons; the message itself is not on doxx.net. `sub_action=reviewed&ids=1,2` marks them looked at. Returns `feedback[]` (`id`, `user_id`, `trace_id`, `label`, `source`, `created_at`, `updated_at`, `reviewed_at`), `counts`, `note`.
 
 ### `mail_egress_limits`
 
