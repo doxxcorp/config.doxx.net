@@ -574,8 +574,15 @@ Do the steps in this order, so no mail is judged as spoofed on the way:
 
 1. In the Google Admin console, open Apps, Google Workspace, Gmail, then Spam, phishing and malware.
 2. Under **Inbound gateway**, turn it on and add `2602:f5c1:200::/40` to the gateway addresses.
-3. Tick **Require TLS for connections from the gateway**, and leave the spam header option ("Message is considered spam if the following header regexp matches") off.
-4. Save, then set the MX record of the domain to `5 mail.dxmail.ai`.
+3. Tick **Require TLS for connections from the gateway**. Leave **Reject all mail not from gateway IPs** off.
+4. Under **Message Tagging**, tick **Message is considered spam if the following header regexp matches** and enter exactly:
+
+   ```
+   ^X-Dxmail-Verdict: (spam|scam|phishing|malware|flood)$
+   ```
+
+   Select **Message is spam if regexp matches**. Google matches the regexp against the whole header line, name included, so the header name is part of the pattern. Gmail then files everything dxmail judged unwanted in the Spam folder itself, with its normal "Report not spam" path, and no filter, plus address or subject tag is needed; you may turn subject tags off per name with `mail_alias_subject_tags`. Leave **Disable Gmail spam evaluation on mail from this gateway** off: Gmail keeps its own filtering as a second opinion. (A sender cannot forge this: dxmail removes every `X-Dxmail-*` header it receives before adding its own.)
+5. Save, then set the MX record of the domain to `5 mail.dxmail.ai`.
 
 **Microsoft 365** (`setup.instructions` = `microsoft_connector`)
 
