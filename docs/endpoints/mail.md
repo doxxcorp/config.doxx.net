@@ -736,7 +736,7 @@ dxmail keeps no list of senders, allowed or blocked, for any account: a list of 
 | A sender you have never written to is treated as a first contact | Reply to it once from a `live` inbox (forward mode) or from the mailbox itself (relay): a sender you answered is a correspondent from then on (`REPLIED` in the judge's view), learned from your behaviour, never typed |
 | Disagreed verdicts should be flagged, not junked | For the whole domain (relay): `mail_domain_delivery` with `suspicious=warn`. For one address, yours or one name on your domain: `mail_alias_suspicious` with `on=warn`. For your own address on a domain somebody else manages: `mail_address_claim` first, then `mail_alias_suspicious` with its `alias_id`. Mail the two judges disagreed on then stays in the inbox with the `[suspicious:cc]` subject tag; agreed spam, scam and phishing are still filed |
 | Mail from a list or group at your own domain is judged as the group | Nothing to do: dxmail reads the list's `X-Original-Sender` and judges the original author (Google Groups), from Dec 10 2026 |
-| A message was wrongly judged and you want it fixed for everyone | `mail_feedback` with the message's `X-Dxmail-Trace` id and `not_spam` or `is_spam`: no forwarding, nothing of the message leaves your mailbox; the operators review it by trace id and fix the judge, not a list. If they need the content, forward it **as an attachment** to support@doxx.net |
+| A message was wrongly judged and you want it fixed for everyone | `mail_feedback` with the message's `X-Dxmail-Trace` id and `not_spam` or `is_spam`: by default nothing of the message leaves your mailbox; the operators review it by trace id and fix the judge, not a list. If you want them to see exactly what the judge saw, hand the message over in the same call (`message`, or `headers` and `body`): sealed, 30 days, then deleted |
 
 Gmail only: a filter with **Never send it to Spam** on `from:sender` overrides both Gmail's and dxmail's verdict for that sender, which is the closest thing to a whitelist, and it lives in your mailbox, not on doxx.net.
 
@@ -2664,6 +2664,8 @@ Then, for example, `mail_alias_suspicious=1&alias_id=61&on=warn`.
 
 Tell dxmail it was wrong about one message, by the `X-Dxmail-Trace` id on it: `not_spam` when it was wrongly junked or tagged, `is_spam` when it was missed. This is the correction channel for an account or an organisation behind dxmail, and the only one: nothing is forwarded, no mailbox is read, and no address or content reaches doxx.net. The trace id joins to the mail server's own record of the message (hashes, tiers, reasons) for the daily review that tunes the judge for everyone.
 
+**Handing the message over** is a separate, optional choice. By default nothing of the message reaches doxx.net: the trace id alone joins to the mail server's own record. If you want the operators to see exactly what the judge saw, add `message` (the whole source, Show original in Gmail, up to 256 KB), or `headers` (up to 32 KB) and `body` (up to 192 KB). It is stored sealed, read only by the operators to replay it and tune the judge for everyone, and deleted after 30 days. It is never used to remember the sender against your account. For a large message send the token in the `X-Auth` header rather than the form, since an unauthenticated form body is capped at 128 KB.
+
 A correction is **not a list**. It never changes how this account's mail from that sender is judged. To stop a sender for yourself, block it in your mailbox or refuse its plus-tag with `mail_tag_deny`; to keep disagreed verdicts out of Spam, `mail_alias_suspicious` or `mail_domain_delivery` `suspicious=warn`.
 
 One record per message; reporting the same trace again replaces the label. 200 corrections a day per account.
@@ -2678,6 +2680,9 @@ Role: `mail-manager` to report; any token for `sub_action=list`. Plan: not requi
 | `trace_id` | Yes (to report) | The `X-Dxmail-Trace` header of the message: `dx-` and 16 characters. In Gmail: Show original |
 | `label` | Yes (to report) | `not_spam` or `is_spam` |
 | `source` | No | `api` (default), `app`, `portal` |
+| `message` | No | The whole source of the message, if you choose to hand it over (up to 256 KB). Not together with `headers` or `body` |
+| `headers` | No | The message's header block, if you choose to hand it over (up to 32 KB) |
+| `body` | No | The message's body, if you choose to hand it over (up to 192 KB) |
 | `sub_action` | No | `list`: the account's own corrections of the last 30 days |
 
 ### Example
@@ -2685,6 +2690,11 @@ Role: `mail-manager` to report; any token for `sub_action=list`. Plan: not requi
 ```bash
 curl -s -X POST https://config.doxx.net/v1/ \
   -d "mail_feedback=1&token=$TOKEN&trace_id=dx-bakri2syel3lrkty&label=not_spam" | jq .
+
+# with the message handed over (saved from Show original as message.eml)
+curl -s -X POST https://config.doxx.net/v1/ \
+  -d "mail_feedback=1&token=$TOKEN&trace_id=dx-bakri2syel3lrkty&label=not_spam" \
+  --data-urlencode "message@message.eml" | jq .
 ```
 
 ### Response
@@ -2700,6 +2710,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
 }
 ```
 
+With a message handed over the reply also carries `sample` (`parts`: `message`, `headers`, `body` or `headers+body`; `size`; `kept_days`: 30) and the note says so.
+
 `sub_action=list` returns `feedback` (`trace_id`, `label`, `source`, `created_at`, `updated_at`, `reviewed`), `days` and `per_day`.
 
 ### Errors
@@ -2708,7 +2720,11 @@ curl -s -X POST https://config.doxx.net/v1/ \
 |------|--------------|-------|
 | 400 | `invalid_trace_id` | Not `dx-` and 16 characters |
 | 400 | `invalid_label` | Not `not_spam` or `is_spam` |
+| 400 | `invalid_sample` | `message` together with `headers` or `body` |
+| 400 | `sample_too_big` | Over the cap for that field |
+| 409 | `mail_unavailable` | The message could not be sealed; the correction itself was not recorded either, send it again without the message |
 | 429 | `rate_day` | 200 corrections today already (`details.per_day`) |
+| 429 | `rate_sample` | 20 handed-over messages today already; the correction still counts without the message |
 
 ---
 
@@ -2791,7 +2807,7 @@ Returns `unlocked` (`false` when the account was not locked), `account` and `mes
 
 ### `mail_feedback_review`
 
-Infra token. The corrections accounts reported with `mail_feedback`, across accounts, not yet reviewed, newest first (`days` 1 to 90, default 7; `all=1` includes reviewed ones). Each is a trace id and a label; the review joins the trace id to the mail node's trace record (`/var/spool/dn-mx/trace/`) for the verdict, the tiers and the reasons; the message itself is not on doxx.net. `sub_action=reviewed&ids=1,2` marks them looked at. Returns `feedback[]` (`id`, `user_id`, `trace_id`, `label`, `source`, `created_at`, `updated_at`, `reviewed_at`), `counts`, `note`.
+Infra token. The corrections accounts reported with `mail_feedback`, across accounts, not yet reviewed, newest first (`days` 1 to 90, default 7; `all=1` includes reviewed ones). Each is a trace id and a label; the review joins the trace id to the mail node's trace record (`/var/spool/dn-mx/trace/`) for the verdict, the tiers and the reasons; the message itself is not on doxx.net. Where the account handed the message over, the entry carries `sample {parts, size}` and `sub_action=sample&id=<feedback id>` returns it (`content {message}` or `content {headers, body}`), sealed at rest and gone after 30 days; replay it with dxscan, fix the judge, keep no copy that outlives the row. `sub_action=reviewed&ids=1,2` marks them looked at. Returns `feedback[]` (`id`, `user_id`, `trace_id`, `label`, `source`, `created_at`, `updated_at`, `reviewed_at`, `sample`), `counts` (`not_spam`, `is_spam`, `with_sample`), `note`.
 
 ### `mail_egress_limits`
 
