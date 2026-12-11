@@ -24,7 +24,7 @@ There is nothing to read on doxx.net: no inbox, no folders, no held mail. The AP
 |------|-----------|
 | any token (`read-only` and up) | `mail_catalog`, `mail_status`, `mail_alias_list`, `mail_domain_list`, `mail_filter_recipe`, `mail_stats`, `mail_trace`, `mail_egress_status`, `mail_tag_deny` with `sub_action=list`, `mail_feedback` with `sub_action=list` |
 | `net-admin` or `mail-manager` | `mail_alias_pause`, `mail_tag_deny` (`add`, `remove`) |
-| `mail-manager` | `mail_setup`, `mail_alias_subject_tags`, `mail_alias_suspicious`, `mail_feedback` (reporting), `mail_destination_add`, `mail_destination_verify`, `mail_destination_delete`, `mail_destination_change`, `mail_destination_change_cancel` (with `change_id`), `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_domain_delete`, `mail_alias_add`, `mail_alias_delete` |
+| `mail-manager` | `mail_setup`, `mail_alias_subject_tags`, `mail_alias_suspicious`, `mail_feedback` (reporting), `mail_address_claim`, `mail_destination_add`, `mail_destination_verify`, `mail_destination_delete`, `mail_destination_change`, `mail_destination_change_cancel` (with `change_id`), `mail_domain_add`, `mail_domain_verify`, `mail_domain_mode`, `mail_domain_delivery`, `mail_domain_delete`, `mail_alias_add`, `mail_alias_delete` |
 | none (link token from a mail, POST only) | `mail_destination_change_cancel` (with the link token), `mail_destination_change_approve`, `mail_destination_not_me` |
 
 **`mail-manager` is the role made for mail.** A `mail-manager` token may call every verb on this page, and outside it only `auth`, `version_check`, `user_list_tokens` (which shows it its own row), `get_profile` and `tos_status`. It can do nothing else: no tunnel, DNS, firewall, device, server, token or billing calls, not even their list verbs; any other trigger answers HTTP 403 `insufficient_role` with `error_code` `mail_manager_restricted` and the allowed list. It is the role to give an agent that only handles your email. Create one in the portal or app (Account > Auth Tokens, role Mail Manager) or with [`create_token`](tokens.md#create_token) and `role=mail-manager`.
@@ -734,7 +734,7 @@ dxmail keeps no list of senders, allowed or blocked, for any account: a list of 
 | Never see mail from one sender or domain again | Block it in your own mailbox (Gmail: Block sender; Outlook: Blocked senders; iCloud: Block). dxmail still scans and forwards it; your mailbox drops it. For a plus-tag you gave out (`you+shop@`), `mail_tag_deny` refuses it at the door instead |
 | A sender keeps landing in Spam or with a tag although you want it | Mark it **Not spam** in your mailbox. Gmail and Outlook then stop filing that sender as spam even when dxmail tagged it. On a relay domain (Google Workspace), the **Not spam** click is also the correction signal the operator's daily review reads; nothing to forward anywhere |
 | A sender you have never written to is treated as a first contact | Reply to it once from a `live` inbox (forward mode) or from the mailbox itself (relay): a sender you answered is a correspondent from then on (`REPLIED` in the judge's view), learned from your behaviour, never typed |
-| Disagreed verdicts should be flagged, not junked | For the whole domain (relay): `mail_domain_delivery` with `suspicious=warn`. For one address, yours or one name on your domain: `mail_alias_suspicious` with `on=warn`. Mail the two judges disagreed on then stays in the inbox with the `[suspicious:cc]` subject tag; agreed spam, scam and phishing are still filed |
+| Disagreed verdicts should be flagged, not junked | For the whole domain (relay): `mail_domain_delivery` with `suspicious=warn`. For one address, yours or one name on your domain: `mail_alias_suspicious` with `on=warn`. For your own address on a domain somebody else manages: `mail_address_claim` first, then `mail_alias_suspicious` with its `alias_id`. Mail the two judges disagreed on then stays in the inbox with the `[suspicious:cc]` subject tag; agreed spam, scam and phishing are still filed |
 | Mail from a list or group at your own domain is judged as the group | Nothing to do: dxmail reads the list's `X-Original-Sender` and judges the original author (Google Groups), from Dec 10 2026 |
 | A message was wrongly judged and you want it fixed for everyone | `mail_feedback` with the message's `X-Dxmail-Trace` id and `not_spam` or `is_spam`: no forwarding, nothing of the message leaves your mailbox; the operators review it by trace id and fix the judge, not a list. If they need the content, forward it **as an attachment** to support@doxx.net |
 
@@ -2570,6 +2570,93 @@ Every alias object (`mail_status`, `mail_alias_list`, `mail_domain_list`, `mail_
 | 400 | `invalid_on` | Not `warn`, `junk` or `default` |
 | 404 | `no_alias` | No dxmail name yet and no `alias_id` |
 | 404 | `not_found` | `alias_id` is not one of the account's names |
+
+---
+
+## `mail_address_claim`
+
+For a person whose address is on a domain **somebody else** put behind dxmail as a catch-all (relay delivery, mode `any`): holder@example.com on the example.com its owner manages. The owner's token can set things for the whole domain or add names on it; this verb lets the person speak for their one address from their own account, and for nothing else on the domain.
+
+Two calls. With `address` alone, a 6-digit code is mailed to that address (good for 15 minutes, 3 tries). The reply is the same whether or not the address exists. With `address` and `code`, the address becomes a name on that domain owned by the calling account: `alias.id` is what `mail_alias_suspicious`, `mail_alias_subject_tags`, `mail_tag_deny`, `mail_alias_pause` and `mail_alias_delete` act on. Until the person makes a choice the name follows the domain's settings.
+
+What the domain's owner sees: the name in `mail_domain_list` with `claimed: true`, not who claimed it. The owner can remove it (`mail_alias_delete`), and if the owner takes the domain off relay delivery every claim on it ends. A claimed name has no inboxes: it is relayed with the rest of its domain.
+
+Role: `mail-manager`. Plan: not required. Limits: 10 codes a day per account, 3 a day per address, 10 claimed addresses per account.
+
+### Parameters
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `token` | Yes | Auth token |
+| `address` | Yes | The one address, like `you@example.com`, no plus tag |
+| `code` | Second call | The 6 digits from the mail |
+
+### Example
+
+```bash
+curl -s -X POST https://config.doxx.net/v1/ \
+  -d "mail_address_claim=1&token=$TOKEN&address=holder@example.com" | jq .
+# read the code in that mailbox, then
+curl -s -X POST https://config.doxx.net/v1/ \
+  -d "mail_address_claim=1&token=$TOKEN&address=holder@example.com&code=424242" | jq .
+```
+
+### Response
+
+First call:
+
+```json
+{
+  "address": "holder@example.com",
+  "code_expires_at": "2026-12-11T13:15:00Z",
+  "code_life_minutes": 15,
+  "code_attempts": 3,
+  "message": "If that address exists, a 6-digit code is on its way to it. It is good for 15 minutes. Call again with the same address and the code.",
+  "status": "success"
+}
+```
+
+Second call:
+
+```json
+{
+  "alias": {
+    "id": 61,
+    "local": "holder",
+    "kind": "customer",
+    "domain_id": 13,
+    "domain": "example.com",
+    "addresses": ["holder@example.com"],
+    "claimed": true,
+    "paused": false,
+    "subject_tags": true,
+    "subject_tags_default": true,
+    "suspicious": "junk",
+    "suspicious_default": "junk",
+    "created_at": "2026-12-11T13:02:11Z"
+  },
+  "address": "holder@example.com",
+  "claimed": true,
+  "message": "The address is yours on dxmail. Its settings (mail_alias_suspicious, mail_alias_subject_tags, mail_tag_deny) are yours to change with alias_id 61; the rest of the domain stays with its owner.",
+  "status": "success"
+}
+```
+
+Then, for example, `mail_alias_suspicious=1&alias_id=61&on=warn`.
+
+### Errors
+
+| HTTP | `error_code` | Cause |
+|------|--------------|-------|
+| 400 | `invalid_address` | Not one address, or it has a plus tag |
+| 409 | `not_claimable` | The domain is not behind dxmail as a catch-all relay (the same answer for a domain dxmail does not know) |
+| 409 | `own_domain` | The domain is the caller's: `mail_alias_add` instead |
+| 409 | `already_claimed` | Already this account's (`details.alias_id`) |
+| 409 | `name_unavailable` | Already a name on the domain, the owner's or someone else's |
+| 400 | `no_code` | No code pending for that address: ask for one |
+| 400 | `invalid_code`, `code_wrong` (`details.attempts_left`), `code_expired`, `code_spent` | The code |
+| 409 | `claim_limit` | 10 claimed addresses on the account already |
+| 429 | `claim_limit` | Enough codes today (`retry_after`) |
 
 ---
 
