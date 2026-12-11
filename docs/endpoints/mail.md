@@ -2722,7 +2722,7 @@ With a message handed over the reply also carries `sample` (`parts`: `message`, 
 | 400 | `invalid_label` | Not `not_spam` or `is_spam` |
 | 400 | `invalid_sample` | `message` together with `headers` or `body` |
 | 400 | `sample_too_big` | Over the cap for that field |
-| 409 | `mail_unavailable` | The message could not be sealed; the correction itself was not recorded either, send it again without the message |
+| 409 | `mail_unavailable` | The message could not be sealed and was not kept; the correction itself was recorded |
 | 429 | `rate_day` | 200 corrections today already (`details.per_day`) |
 | 429 | `rate_sample` | 20 handed-over messages today already; the correction still counts without the message |
 
