@@ -1,6 +1,6 @@
 # Mail
 
-Mail endpoints manage dxmail, the doxx.net email forwarding service. dxmail is forwarding, not a mailbox: you pick one name, you get that name on every service domain (`name@dxmail.ai`, `name@dxmail.si` and `name@dx.email`), `name+anything@` works without creating anything, and every message is scanned and forwarded to one or two inboxes you already read (Gmail, iCloud, Outlook, Fastmail, your own). Mail judged unwanted is still forwarded, marked so one filter in your inbox files it. You can also put names on a domain you own, and write to anyone as your dxmail address.
+Mail endpoints manage dxmail, the doxx.net email forwarding service. dxmail is forwarding, not a mailbox: you pick one name, you get that name as `name@dx.email`, `name+anything@` works without creating anything, and every message is scanned and forwarded to one or two inboxes you already read (Gmail, iCloud, Outlook, Fastmail, your own). Mail judged unwanted is still forwarded, marked so one filter in your inbox files it. You can also put names on a domain you own, and write to anyone as your dxmail address.
 
 There is nothing to read on doxx.net: no inbox, no folders, no held mail. The API holds your name, your inboxes and a few switches.
 
@@ -37,7 +37,7 @@ Bot tokens and device tokens cannot call mail verbs.
 
 | Limit | Value |
 |-------|-------|
-| Names on the service domains | 1 per account, issued on `dxmail.ai`, `dxmail.si` and `dx.email` together |
+| Names on the service domain | 1 per account, issued on `dx.email` (names issued before Dec 12 2026 also keep their `dxmail.ai` and `dxmail.si` addresses) |
 | Inboxes (destinations) | 2 verified per account |
 | Verification code | 6 digits, good for 15 minutes, 3 tries |
 | Verification mails | 1 per minute and 5 per day per account, 3 per day per inbox, 10 unverified inboxes per 30 days |
@@ -73,9 +73,11 @@ curl -s -X POST https://config.doxx.net/v1/ \
 ```json
 {
   "domains": [
-    "dxmail.ai",
-    "dxmail.si",
     "dx.email"
+  ],
+  "former_domains": [
+    "dxmail.ai",
+    "dxmail.si"
   ],
   "rules": [
     "3 to 40 characters: letters a to z, digits, and . _ - between them.",
@@ -113,8 +115,6 @@ curl -s -X POST https://config.doxx.net/v1/ \
 ```json
 {
   "addresses": [
-    "yourname@dxmail.ai",
-    "yourname@dxmail.si",
     "yourname@dx.email"
   ],
   "alias": {
@@ -128,7 +128,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 }
 ```
 
-You now have all three addresses. Plus-tags need no call: `yourname+shop@dxmail.ai`, `yourname+bank@dxmail.si` and `yourname+news@dx.email` already work, and each message says which address it was sent to (`X-Dxmail-Alias`). A name that is reserved, taken, or reads like one that is (`j.smith`, `jsmith` and `jsm1th` are one name) is refused with HTTP 409 `name_unavailable`: pick another.
+You now have your address. Plus-tags need no call: `yourname+shop@dx.email`, `yourname+bank@dx.email` and `yourname+news@dx.email` already work, and each message says which address it was sent to (`X-Dxmail-Alias`). A name that is reserved, taken, or reads like one that is (`j.smith`, `jsmith` and `jsm1th` are one name) is refused with HTTP 409 `name_unavailable`: pick another.
 
 ### Step 3: Add the inbox to forward to (`mail_destination_add`)
 
@@ -239,8 +239,6 @@ curl -s -X POST https://config.doxx.net/v1/ \
 {
   "entitled": true,
   "addresses": [
-    "yourname@dxmail.ai",
-    "yourname@dxmail.si",
     "yourname@dx.email"
   ],
   "destinations": [
@@ -325,8 +323,6 @@ curl -s -X POST https://config.doxx.net/v1/ \
     "local": "yourname",
     "kind": "service",
     "addresses": [
-      "yourname@dxmail.ai",
-      "yourname@dxmail.si",
       "yourname@dx.email"
     ],
     "paused": false,
@@ -665,7 +661,7 @@ Once a stranger answers you, the conversation counts as replies.
 
 **Plan.** Sending is part of paid plans and follows the plan: `enabled` in `mail_egress_status`. Without it a message to a reply address from your inbox is answered `550 5.7.1 outbound is not enabled for this account`. Each message sent is counted (`egress` in `mail_stats`).
 
-**Scope.** Your dxmail name on `dxmail.ai`, `dxmail.si` and `dx.email`, and names on your own domains in forward delivery. The reply address is built on the bare name, not on a plus-tag. Domains in relay delivery do not use it: their users answer from their own mail host.
+**Scope.** Your dxmail name on `dx.email` (and on `dxmail.ai` / `dxmail.si` for names issued before Dec 12 2026), and names on your own domains in forward delivery. The reply address is built on the bare name, not on a plus-tag. Domains in relay delivery do not use it: their users answer from their own mail host.
 
 Check where you stand:
 
@@ -855,8 +851,6 @@ curl -s -X POST https://config.doxx.net/v1/ \
     "verify_record": "_dxmail-verify"
   },
   "domains": [
-    "dxmail.ai",
-    "dxmail.si",
     "dx.email"
   ],
   "limits": {
@@ -921,7 +915,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_setup`
 
-Picks the account's one forwarding name. The name is issued on every service domain at once (`name@dxmail.ai`, `name@dxmail.si` and `name@dx.email`) and `name+anything@` works without creating anything. A name that is reserved, taken, or too close to one that is (separators removed, look-alike characters folded) is refused with one sentence.
+Picks the account's one forwarding name. The name is issued on `dx.email` (`name@dx.email`; names issued before Dec 12 2026 also keep their `dxmail.ai` and `dxmail.si` addresses) and `name+anything@` works without creating anything. A name that is reserved, taken, or too close to one that is (separators removed, look-alike characters folded) is refused with one sentence.
 
 Role: `mail-manager`. Plan: required.
 
@@ -944,8 +938,6 @@ curl -s -X POST https://config.doxx.net/v1/ \
 ```json
 {
   "addresses": [
-    "yourname@dxmail.ai",
-    "yourname@dxmail.si",
     "yourname@dx.email"
   ],
   "alias": {
@@ -999,8 +991,6 @@ An account with its dxmail name, one domain of its own with two names on it, and
 ```json
 {
   "addresses": [
-    "yourname@dxmail.ai",
-    "yourname@dxmail.si",
     "yourname@dx.email"
   ],
   "alias": {
@@ -1018,8 +1008,6 @@ An account with its dxmail name, one domain of its own with two names on it, and
       "local": "yourname",
       "kind": "service",
       "addresses": [
-        "yourname@dxmail.ai",
-        "yourname@dxmail.si",
         "yourname@dx.email"
       ],
       "paused": false,
@@ -1119,8 +1107,6 @@ An account with its dxmail name, one domain of its own with two names on it, and
     }
   ],
   "domains": [
-    "dxmail.ai",
-    "dxmail.si",
     "dx.email"
   ],
   "egress": {
@@ -1228,8 +1214,6 @@ curl -s -X POST https://config.doxx.net/v1/ \
       "local": "yourname",
       "kind": "service",
       "addresses": [
-        "yourname@dxmail.ai",
-        "yourname@dxmail.si",
         "yourname@dx.email"
       ],
       "paused": false,
@@ -1392,8 +1376,6 @@ The name as `mail_alias_list` shows it, and a note.
     "local": "yourname",
     "kind": "service",
     "addresses": [
-      "yourname@dxmail.ai",
-      "yourname@dxmail.si",
       "yourname@dx.email"
     ],
     "paused": false,
@@ -2483,7 +2465,7 @@ The mail servers pick the name up within a few seconds.
 
 ## `mail_alias_delete`
 
-Removes a name from one of the account's own domains. Mail to it is refused from then on. The dxmail name (the one on `dxmail.ai`, `dxmail.si` and `dx.email`) cannot be removed, only paused.
+Removes a name from one of the account's own domains. Mail to it is refused from then on. The dxmail name (the one on `dx.email`) cannot be removed, only paused.
 
 Role: `mail-manager`. Plan: not required.
 
