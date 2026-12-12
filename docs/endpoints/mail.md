@@ -1,6 +1,6 @@
 # Mail
 
-Mail endpoints manage dxmail, the doxx.net email forwarding service. dxmail is forwarding, not a mailbox: you pick one name, you get that name on every service domain (`name@dxmail.ai` and `name@dxmail.si`), `name+anything@` works without creating anything, and every message is scanned and forwarded to one or two inboxes you already read (Gmail, iCloud, Outlook, Fastmail, your own). Mail judged unwanted is still forwarded, marked so one filter in your inbox files it. You can also put names on a domain you own, and write to anyone as your dxmail address.
+Mail endpoints manage dxmail, the doxx.net email forwarding service. dxmail is forwarding, not a mailbox: you pick one name, you get that name on every service domain (`name@dxmail.ai`, `name@dxmail.si` and `name@dx.email`), `name+anything@` works without creating anything, and every message is scanned and forwarded to one or two inboxes you already read (Gmail, iCloud, Outlook, Fastmail, your own). Mail judged unwanted is still forwarded, marked so one filter in your inbox files it. You can also put names on a domain you own, and write to anyone as your dxmail address.
 
 There is nothing to read on doxx.net: no inbox, no folders, no held mail. The API holds your name, your inboxes and a few switches.
 
@@ -37,7 +37,7 @@ Bot tokens and device tokens cannot call mail verbs.
 
 | Limit | Value |
 |-------|-------|
-| Names on the service domains | 1 per account, issued on `dxmail.ai` and `dxmail.si` together |
+| Names on the service domains | 1 per account, issued on `dxmail.ai`, `dxmail.si` and `dx.email` together |
 | Inboxes (destinations) | 2 verified per account |
 | Verification code | 6 digits, good for 15 minutes, 3 tries |
 | Verification mails | 1 per minute and 5 per day per account, 3 per day per inbox, 10 unverified inboxes per 30 days |
@@ -74,7 +74,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
 {
   "domains": [
     "dxmail.ai",
-    "dxmail.si"
+    "dxmail.si",
+    "dx.email"
   ],
   "rules": [
     "3 to 40 characters: letters a to z, digits, and . _ - between them.",
@@ -113,7 +114,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
 {
   "addresses": [
     "yourname@dxmail.ai",
-    "yourname@dxmail.si"
+    "yourname@dxmail.si",
+    "yourname@dx.email"
   ],
   "alias": {
     "id": 42,
@@ -126,7 +128,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 }
 ```
 
-You now have both addresses. Plus-tags need no call: `yourname+shop@dxmail.ai` and `yourname+bank@dxmail.si` already work, and each message says which address it was sent to (`X-Dxmail-Alias`). A name that is reserved, taken, or reads like one that is (`j.smith`, `jsmith` and `jsm1th` are one name) is refused with HTTP 409 `name_unavailable`: pick another.
+You now have all three addresses. Plus-tags need no call: `yourname+shop@dxmail.ai`, `yourname+bank@dxmail.si` and `yourname+news@dx.email` already work, and each message says which address it was sent to (`X-Dxmail-Alias`). A name that is reserved, taken, or reads like one that is (`j.smith`, `jsmith` and `jsm1th` are one name) is refused with HTTP 409 `name_unavailable`: pick another.
 
 ### Step 3: Add the inbox to forward to (`mail_destination_add`)
 
@@ -238,7 +240,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
   "entitled": true,
   "addresses": [
     "yourname@dxmail.ai",
-    "yourname@dxmail.si"
+    "yourname@dxmail.si",
+    "yourname@dx.email"
   ],
   "destinations": [
     {
@@ -323,7 +326,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
     "kind": "service",
     "addresses": [
       "yourname@dxmail.ai",
-      "yourname@dxmail.si"
+      "yourname@dxmail.si",
+      "yourname@dx.email"
     ],
     "paused": false,
     "subject_tags": true,
@@ -425,7 +429,7 @@ If the domain is already a DNS zone on the same account (see [`import_domain`](d
       "alt1.aspmx.l.google.com"
     ],
     "setup": {
-      "mx": "5 mail.dxmail.ai"
+      "mx": "5 tensor1.dx.email"
     },
     "verify_record": {
       "name": "_dxmail-verify.example.com",
@@ -509,10 +513,12 @@ From the moment the MX record changes, mail to an address that is not a name is 
 Replace the domain's MX records with one record (the value is `setup.mx` of the domain object):
 
 ```
-example.com.   MX   5 mail.dxmail.ai.
+example.com.   MX   5 tensor1.dx.email.
 ```
 
-Remove the old MX records: a sender may use any of them, and mail that goes to the old host is not scanned. If the zone is hosted on doxx.net DNS, see [`create_dns_record`](dns-records.md) (`type=MX`, `content=mail.dxmail.ai.`, `prio=5`).
+Remove the old MX records: a sender may use any of them, and mail that goes to the old host is not scanned. If the zone is hosted on doxx.net DNS, see [`create_dns_record`](dns-records.md) (`type=MX`, `content=tensor1.dx.email.`, `prio=5`).
+
+A domain set up earlier may have `5 mail.dxmail.ai` as its MX record. That name is the same host and keeps working; `tensor1.dx.email` is the one to publish from now on. If the domain has an MTA-STS policy, add `tensor1.dx.email` to its `mx:` lines before changing the record (step 5, point 3).
 
 In forward delivery none of the account's inboxes may be at the same domain (the mail would come straight back): `mail_domain_add` answers HTTP 409 `destination_on_domain` when one is.
 
@@ -543,7 +549,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
       "alt1.aspmx.l.google.com"
     ],
     "setup": {
-      "mx": "5 mail.dxmail.ai",
+      "mx": "5 tensor1.dx.email",
       "allowlist": "2602:f5c1:200::/40",
       "provider": "google",
       "instructions": "google_inbound_gateway"
@@ -552,7 +558,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
     "aliases_max": 50,
     "created_at": "2026-12-08T14:20:00Z"
   },
-  "message": "Mail for this domain is delivered to aspmx.l.google.com for the same address. Allow dxmail as an inbound gateway there, then point the domain's MX at mail.dxmail.ai.",
+  "message": "Mail for this domain is delivered to aspmx.l.google.com for the same address. Allow dxmail as an inbound gateway there, then point the domain's MX at tensor1.dx.email.",
   "relay_mx": "aspmx.l.google.com",
   "relay_mx_suggested": false,
   "relay_plus_address": true,
@@ -567,8 +573,8 @@ Do the steps in this order, so no mail is judged as spoofed on the way:
 
 1. Decide who receives mail. Either add a name (`mail_alias_add`) for **every** address at the host that should receive mail (only those pass; mail to any other address on the domain is refused), or make the domain a **catch-all** with `mail_domain_mode=1&domain_id=11&mode=any`: then every address the host accepts receives mail and nothing needs adding. In catch-all mode dxmail asks the host at RCPT time whether the address exists, so an unknown address is refused to the sender exactly as the host itself would refuse it, and nothing is scanned or bounced for it. A whole Google Workspace or Microsoft 365 domain, groups and aliases included, goes behind dxmail with the one call.
 2. Tell the mail host that dxmail is its inbound gateway, by allow-listing the dxmail delivery block **`2602:f5c1:200::/40`**. dxmail delivers to Google and Microsoft over IPv6 from this block only, so this one line is the whole allow-list, and it covers mail sites added later.
-3. If the domain publishes an MTA-STS policy (`_mta-sts.<domain>` TXT and `https://mta-sts.<domain>/.well-known/mta-sts.txt`), change its `mx:` lines to `mail.dxmail.ai` and bump the `id` in the TXT record **before** the MX moves. The `mx:` list names the hosts allowed to receive the domain's mail, nothing else; a policy in `enforce` mode that still names only the old host makes Gmail and Outlook refuse to deliver to dxmail for up to its `max_age`. Listing both hosts while the MX moves is fine.
-4. Set the MX record to `5 mail.dxmail.ai` (step 4 above).
+3. If the domain publishes an MTA-STS policy (`_mta-sts.<domain>` TXT and `https://mta-sts.<domain>/.well-known/mta-sts.txt`), change its `mx:` lines to `tensor1.dx.email` and bump the `id` in the TXT record **before** the MX moves. The `mx:` list names the hosts allowed to receive the domain's mail, nothing else; a policy in `enforce` mode that still names only the old host makes Gmail and Outlook refuse to deliver to dxmail for up to its `max_age`. Listing both hosts while the MX moves is fine.
+4. Set the MX record to `5 tensor1.dx.email` (step 4 above).
 
 **Google Workspace** (`setup.instructions` = `google_inbound_gateway`)
 
@@ -582,18 +588,18 @@ Do the steps in this order, so no mail is judged as spoofed on the way:
    ```
 
    Select **Message is spam if regexp matches**. Google matches the regexp against the whole header line, name included, so the header name is part of the pattern. Gmail then files everything dxmail judged unwanted in the Spam folder itself, with its normal "Report not spam" path, and no filter, plus address or subject tag is needed; you may turn subject tags off per name with `mail_alias_subject_tags`. Leave **Disable Gmail spam evaluation on mail from this gateway** off: Gmail keeps its own filtering as a second opinion. (A sender cannot forge this: dxmail removes every `X-Dxmail-*` header it receives before adding its own.)
-5. Save, then set the MX record of the domain to `5 mail.dxmail.ai`.
+5. Save, then set the MX record of the domain to `5 tensor1.dx.email`.
 
 **Microsoft 365** (`setup.instructions` = `microsoft_connector`)
 
 1. In the Exchange admin center, open Mail flow, then Connectors, and add a connector from a partner organization to Microsoft 365.
 2. Identify the partner by its address range, and enter `2602:f5c1:200::/40`.
 3. In the Microsoft Defender portal, turn on Enhanced Filtering for Connectors for that connector, skipping `2602:f5c1:200::/40`.
-4. Save, then set the MX record of the domain to `5 mail.dxmail.ai`.
+4. Save, then set the MX record of the domain to `5 tensor1.dx.email`.
 
 **Any other host** (`setup.instructions` = `generic`)
 
-1. Set the MX record of the domain to `5 mail.dxmail.ai`.
+1. Set the MX record of the domain to `5 tensor1.dx.email`.
 2. dxmail delivers each message to the relay host, for the same address.
 3. If that host filters by where mail comes from, allow `2602:f5c1:200::/40`.
 
@@ -659,7 +665,7 @@ Once a stranger answers you, the conversation counts as replies.
 
 **Plan.** Sending is part of paid plans and follows the plan: `enabled` in `mail_egress_status`. Without it a message to a reply address from your inbox is answered `550 5.7.1 outbound is not enabled for this account`. Each message sent is counted (`egress` in `mail_stats`).
 
-**Scope.** Your dxmail name on `dxmail.ai` and `dxmail.si`, and names on your own domains in forward delivery. The reply address is built on the bare name, not on a plus-tag. Domains in relay delivery do not use it: their users answer from their own mail host.
+**Scope.** Your dxmail name on `dxmail.ai`, `dxmail.si` and `dx.email`, and names on your own domains in forward delivery. The reply address is built on the bare name, not on a plus-tag. Domains in relay delivery do not use it: their users answer from their own mail host.
 
 Check where you stand:
 
@@ -850,7 +856,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
   },
   "domains": [
     "dxmail.ai",
-    "dxmail.si"
+    "dxmail.si",
+    "dx.email"
   ],
   "limits": {
     "code_attempts": 3,
@@ -914,7 +921,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
 
 ## `mail_setup`
 
-Picks the account's one forwarding name. The name is issued on every service domain at once (`name@dxmail.ai` and `name@dxmail.si`) and `name+anything@` works without creating anything. A name that is reserved, taken, or too close to one that is (separators removed, look-alike characters folded) is refused with one sentence.
+Picks the account's one forwarding name. The name is issued on every service domain at once (`name@dxmail.ai`, `name@dxmail.si` and `name@dx.email`) and `name+anything@` works without creating anything. A name that is reserved, taken, or too close to one that is (separators removed, look-alike characters folded) is refused with one sentence.
 
 Role: `mail-manager`. Plan: required.
 
@@ -938,7 +945,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
 {
   "addresses": [
     "yourname@dxmail.ai",
-    "yourname@dxmail.si"
+    "yourname@dxmail.si",
+    "yourname@dx.email"
   ],
   "alias": {
     "id": 42,
@@ -992,7 +1000,8 @@ An account with its dxmail name, one domain of its own with two names on it, and
 {
   "addresses": [
     "yourname@dxmail.ai",
-    "yourname@dxmail.si"
+    "yourname@dxmail.si",
+    "yourname@dx.email"
   ],
   "alias": {
     "created_at": "2026-12-04T17:12:12Z",
@@ -1010,7 +1019,8 @@ An account with its dxmail name, one domain of its own with two names on it, and
       "kind": "service",
       "addresses": [
         "yourname@dxmail.ai",
-        "yourname@dxmail.si"
+        "yourname@dxmail.si",
+        "yourname@dx.email"
       ],
       "paused": false,
       "subject_tags": true,
@@ -1059,7 +1069,7 @@ An account with its dxmail name, one domain of its own with two names on it, and
       "relay_plus_address": true,
       "prior_mx": [],
       "setup": {
-        "mx": "5 mail.dxmail.ai"
+        "mx": "5 tensor1.dx.email"
       },
       "aliases": [
         {
@@ -1110,7 +1120,8 @@ An account with its dxmail name, one domain of its own with two names on it, and
   ],
   "domains": [
     "dxmail.ai",
-    "dxmail.si"
+    "dxmail.si",
+    "dx.email"
   ],
   "egress": {
     "enabled": true,
@@ -1218,7 +1229,8 @@ curl -s -X POST https://config.doxx.net/v1/ \
       "kind": "service",
       "addresses": [
         "yourname@dxmail.ai",
-        "yourname@dxmail.si"
+        "yourname@dxmail.si",
+        "yourname@dx.email"
       ],
       "paused": false,
       "subject_tags": true,
@@ -1381,7 +1393,8 @@ The name as `mail_alias_list` shows it, and a note.
     "kind": "service",
     "addresses": [
       "yourname@dxmail.ai",
-      "yourname@dxmail.si"
+      "yourname@dxmail.si",
+      "yourname@dx.email"
     ],
     "paused": false,
     "subject_tags": true,
@@ -1420,7 +1433,7 @@ Role: `mail-manager`. Plan: required.
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `token` | Yes | Auth token |
-| `address` | Yes | The inbox, like `you@gmail.com`. ASCII, 254 characters at most. Not an address at `dxmail.ai`, `dxmail.si` or a domain dxmail receives mail for |
+| `address` | Yes | The inbox, like `you@gmail.com`. ASCII, 254 characters at most. Not an address at `dxmail.ai`, `dxmail.si`, `dx.email` or a domain dxmail receives mail for |
 
 ### Example
 
@@ -2112,7 +2125,7 @@ Looks up the domain's MX records and keeps the hosts (`prior_mx`), so the domain
 |------|--------------|---------|-------|
 | 400 | `invalid_domain` | `Enter a domain you own, like example.com.` | Not a domain name |
 | 400 | `invalid_domain` | `A .doxx name is inside doxx.net and cannot receive mail from outside. Use a domain like example.com.` | A doxx.net TLD |
-| 400 | `invalid_domain` | `That domain belongs to doxx.net.` | `dxmail.ai`, `doxx.net` and the like |
+| 400 | `invalid_domain` | `That domain belongs to doxx.net.` | `dxmail.ai`, `dx.email`, `doxx.net` and the like |
 | 409 | `domain_taken` | `That domain is already set up on another account.` | Verified elsewhere. An unverified claim by someone else does not block you |
 | 409 | `domain_limit` | `An account has at most 5 domains. Remove one first.` | Five domains already |
 | 409 | `destination_on_domain` | `One of your inboxes is at that domain. Mail for a domain cannot be forwarded to an inbox on the same domain.` | Forward to an inbox at another domain first |
@@ -2201,7 +2214,7 @@ curl -s -X POST https://config.doxx.net/v1/ \
       "relay_plus_address": true,
       "prior_mx": [],
       "setup": {
-        "mx": "5 mail.dxmail.ai"
+        "mx": "5 tensor1.dx.email"
       },
       "aliases": [
         {
@@ -2290,7 +2303,7 @@ With `mode=explicit` the reply is the same shape with `"effective_mode": "explic
 
 ## `mail_domain_delivery`
 
-Chooses how the mail of one of the account's verified domains is delivered. `forward` (the default): to the account's inboxes. `relay`: the domain stays at its own mail host (Google Workspace, Microsoft 365, Fastmail, your own server), its MX points at `mail.dxmail.ai`, and dxmail delivers each scanned message to that host for the same address. `relay` needs `relay_mx`, the public name of that host; when it is left out, the host the domain already has is used, or else the domain's first MX host from when it was added (`relay_mx_suggested` is then `true`). The host must resolve, must not be dxmail, and must not be the domain itself. Going back to `forward` keeps `relay_mx` for a later switch. A `name@dxmail.ai` address is always forward.
+Chooses how the mail of one of the account's verified domains is delivered. `forward` (the default): to the account's inboxes. `relay`: the domain stays at its own mail host (Google Workspace, Microsoft 365, Fastmail, your own server), its MX points at `tensor1.dx.email`, and dxmail delivers each scanned message to that host for the same address. `relay` needs `relay_mx`, the public name of that host; when it is left out, the host the domain already has is used, or else the domain's first MX host from when it was added (`relay_mx_suggested` is then `true`). The host must resolve, must not be dxmail, and must not be the domain itself. Going back to `forward` keeps `relay_mx` for a later switch. A `name@dxmail.ai` address is always forward.
 
 Role: `mail-manager`. Plan: required.
 
@@ -2470,7 +2483,7 @@ The mail servers pick the name up within a few seconds.
 
 ## `mail_alias_delete`
 
-Removes a name from one of the account's own domains. Mail to it is refused from then on. The dxmail name (the one on `dxmail.ai` and `dxmail.si`) cannot be removed, only paused.
+Removes a name from one of the account's own domains. Mail to it is refused from then on. The dxmail name (the one on `dxmail.ai`, `dxmail.si` and `dx.email`) cannot be removed, only paused.
 
 Role: `mail-manager`. Plan: not required.
 
